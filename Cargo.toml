@@ -10,7 +10,7 @@ edition = "2024"
 rust-version = "1.99"
 # homepage = ""
 license = "MIT"
-repository = ""
+repository = "https://github.com/kiki-kanri/rs-clip-bridge"
 
 # Optional cargo/tool metadata.
 # [workspace.metadata]
