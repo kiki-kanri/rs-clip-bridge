@@ -1,0 +1,145 @@
+[workspace]
+members = [
+  "crates/*",
+]
+
+resolver = "3"
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.99"
+# homepage = ""
+license = "MIT"
+repository = ""
+
+# Optional cargo/tool metadata.
+# [workspace.metadata]
+
+
+# =============================================================================
+# Lints
+# =============================================================================
+
+[workspace.lints.clippy]
+
+# Lint groups
+all = { level = "warn", priority = -2 }
+cargo = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+suspicious = { level = "deny", priority = -1 }
+
+# Deny
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+clone_on_ref_ptr = "deny"
+dbg_macro = "deny"
+fn_to_numeric_cast_any = "deny"
+missing_safety_doc = "deny"
+multiple_unsafe_ops_per_block = "deny"
+self_named_module_files = "deny"
+str_to_string = "deny"
+transmute_ptr_to_ptr = "deny"
+undocumented_unsafe_blocks = "deny"
+unused_async = "deny"
+unused_result_ok = "deny"
+unwrap_used = "deny"
+
+# Warn
+mutex_atomic = "warn"
+print_stderr = "warn"
+print_stdout = "warn"
+rc_mutex = "warn"
+redundant_clone = "warn"
+unnecessary_safety_comment = "warn"
+unnecessary_safety_doc = "warn"
+
+# Allow
+# Unpublished crates leave these fields empty; `cargo publish` already requires description and license or license-file.
+cargo_common_metadata = "allow"
+# Invariant messages read better than fallbacks written only to avoid a panic.
+expect_used = "allow"
+fn_params_excessive_bools = "allow"
+items_after_statements = "allow"
+many_single_char_names = "allow"
+# Merging arms that only look alike couples cases that change independently.
+match_same_arms = "allow"
+missing_errors_doc = "allow"
+multiple_crate_versions = "allow"
+must_use_candidate = "allow"
+similar_names = "allow"
+struct_excessive_bools = "allow"
+struct_field_names = "allow"
+too_many_lines = "allow"
+used_underscore_binding = "allow"
+
+[workspace.lints.rust]
+
+# Deny
+unsafe_op_in_unsafe_fn = "deny"
+unused_must_use = "deny"
+
+# Warn
+closure_returning_async_block = "warn"
+missing_debug_implementations = "warn"
+redundant_lifetimes = "warn"
+unit_bindings = "warn"
+unreachable_pub = "warn"
+
+# Allow
+missing_docs = "allow"
+
+[workspace.lints.rustdoc]
+
+# Deny
+broken_intra_doc_links = "deny"
+
+# Warn
+private_intra_doc_links = "warn"
+
+# Allow
+missing_crate_level_docs = "allow"
+
+# =============================================================================
+# Dependencies
+# =============================================================================
+
+[workspace.dependencies]
+
+
+# =============================================================================
+# Profiles
+# =============================================================================
+# Prefer defining profiles at the workspace root.
+# Profiles in dependency crates are ignored by Cargo.
+
+[profile.bench]
+debug = "line-tables-only"
+strip = "none"
+
+[profile.release]
+codegen-units = 16
+debug = false
+incremental = false
+lto = "thin"
+opt-level = 3
+overflow-checks = true
+panic = "unwind"
+strip = "debuginfo"
+
+# CPU-bound binaries: single-threaded LTO trades much longer builds for a few percent; benchmark first.
+# [profile.release-max]
+# inherits = "release"
+# codegen-units = 1
+# lto = "fat"
+
+# Smaller binary profile.
+# [profile.release-small]
+# inherits = "release"
+# opt-level = "z"
+
+# =============================================================================
+# Dependency overrides
+# =============================================================================
+
+# [patch.crates-io]
+# crate-name = { git = "https://github.com/owner/crate-name", branch = "main" }

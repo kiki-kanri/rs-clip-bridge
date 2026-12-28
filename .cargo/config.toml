@@ -1,0 +1,55 @@
+# Cargo config cannot scope rustflags to "release AND this target"; pass such flags
+# from the build command. RUSTFLAGS/CARGO_ENCODED_RUSTFLAGS replace target/build
+# rustflags instead of merging (profile rustflags still apply), so they must carry
+# the complete set.
+
+[unstable]
+profile-rustflags = true
+
+[alias]
+# Compiler wrappers that remap $HOME (e.g. kache) make dependency paths miss cargo-llvm-cov's default
+# ignore, so expanded dependency macros would show up in the report.
+coverage = "llvm-cov --all-features --branch --color always --ignore-filename-regex=/\\.cargo/(registry|git)/ --quiet"
+# Not --lcov: its exporter segfaults on branch-only records (rust-lang/rust#166337), e.g. #[async_trait] bodies.
+coverage-generate = "llvm-cov --all-features --branch --ignore-filename-regex=/\\.cargo/(registry|git)/ --codecov --output-path ./codecov.json --quiet"
+# Dylint checks; install cargo-dylint and dylint-link before use.
+dlint = "dylint --all -- --all-features --all-targets --message-format=short --quiet"
+dlint-fix = "dylint --all --fix -- --all-features --all-targets --message-format=short --quiet"
+format = "fmt --check"
+format-fix = "fmt"
+lint = "clippy --all-features --all-targets --message-format=short --quiet"
+lint-fix = "clippy --all-features --all-targets --fix --message-format=short --quiet"
+lint-strict = "clippy --all-features --all-targets --quiet -- -D warnings"
+# Mordant checks; install mordant before use.
+mlint = "mordant --all-features --all-targets --message-format=short --quiet"
+mlint-fix = "mordant --all-features --all-targets --fix --message-format=short --quiet"
+
+[net]
+git-fetch-with-cli = true
+
+# Profiles
+
+[profile.dev]
+rustflags = [
+  # "--cfg", "reqwest_unstable",
+  # "--cfg", "tokio_unstable",
+]
+
+[profile.release]
+rustflags = [
+  "-C", "force-frame-pointers=yes",
+  # "-C", "target-cpu=native",
+  # "--cfg", "reqwest_unstable",
+  # "--cfg", "tokio_unstable",
+]
+
+[registry]
+global-min-publish-age = "1 hours"
+
+# Targets
+
+# Applies to every profile; keep release-only flags out of here.
+[target.x86_64-unknown-linux-gnu]
+rustflags = [
+  "-C", "link-arg=-fuse-ld=mold",
+]

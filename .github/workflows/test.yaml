@@ -1,0 +1,129 @@
+name: Test
+
+on:
+  # push:
+  #   tags:
+  #     - v*
+  workflow_dispatch: null
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Rust / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - macos-latest
+          - ubuntu-latest
+          - windows-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Tag-scoped caches are never restored by later tags.
+      - name: Set up Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          cache: false
+          components: llvm-tools-preview
+
+      # .cargo/config.toml links with mold on x86_64 Linux.
+      - name: Install cargo-llvm-cov and mold
+        uses: taiki-e/install-action@v2
+        with:
+          tool: ${{ runner.os == 'Linux' && 'cargo-llvm-cov,mold' || 'cargo-llvm-cov' }}
+
+      - name: Run tests with coverage, including platform permission cases
+        run: cargo ${{ runner.os == 'Linux' && 'coverage-generate' || 'coverage' }} -- --include-ignored
+
+      - name: Upload coverage to Codecov
+        if: ${{ runner.os == 'Linux' }}
+        uses: codecov/codecov-action@v7
+        with:
+          fail_ci_if_error: true
+          files: ./codecov.json
+          flags: rust
+          token: ${{ secrets.CODECOV_TOKEN }}
+
+  checks:
+    name: Rust / Checks
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          cache: false
+
+      # shellcheck and shfmt are used by the scripts' lint.
+      - name: Install cargo-hack, mold, shellcheck and shfmt
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-hack,mold,shellcheck,shfmt
+
+      - name: Check formatting
+        run: cargo format
+
+      # run.sh installs dependencies only before running a script file, not before a package.json script.
+      - name: Install script dependencies
+        run: scripts/kit/run.sh install --frozen-lockfile
+
+      - name: Lint scripts
+        run: scripts/kit/run.sh run lint
+
+      - name: Run Clippy
+        run: cargo lint-strict
+
+      # Also covers `--no-default-features`.
+      - name: Check each feature
+        run: cargo hack check --each-feature --no-dev-deps
+
+      - name: Test without default features
+        run: cargo test --no-default-features
+
+      # Catches ungated docs linking to feature-gated items (`broken_intra_doc_links` is denied).
+      - name: Build docs without default features
+        run: cargo doc --no-default-features --no-deps
+
+  msrv:
+    name: Rust / MSRV
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # The repo's toolchain file and Cargo config are nightly-only and are not published, so drop them to build
+      # as a downstream user on `rust-version` would.
+      - name: Remove nightly-only config
+        run: rm .cargo/config.toml rust-toolchain.toml
+
+      - name: Read rust-version
+        id: msrv
+        run: echo "version=$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)" >> "$GITHUB_OUTPUT"
+
+      # The action denies lint warnings by default, but an older compiler may warn about lints it does not know.
+      - name: Set up Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          build-warnings: warn
+          cache: false
+          toolchain: ${{ steps.msrv.outputs.version }}
+
+      # Default targets (lib and bins) only: tests may use APIs newer than `rust-version`.
+      - name: Check
+        run: cargo check --all-features
