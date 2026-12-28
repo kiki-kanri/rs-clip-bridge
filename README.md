@@ -1,4 +1,4 @@
-# {{workspace}}
+# rs-clip-bridge
 
 {{One sentence about the workspace.}}
 
