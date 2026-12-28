@@ -80,6 +80,22 @@ full = []
 # =============================================================================
 
 [dependencies]
+anyhow = "1.0.105"
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
+bytes = { version = "1.12.2", features = ["serde"] }
+dotenvy = "0.15.7"
+foldhash = "0.2.0"
+futures-util = { version = "0.3.34", default-features = false }
+kikiutils = { version = "1.7.0", features = ["env", "global-allocator", "logger", "signal", "task"] }
+parking_lot = "0.13.0"
+pathkit = { version = "5.2.0", features = ["async-fs-ops"] }
+rand = "0.10.5"
+subtle = "2.6.1"
+thiserror = "2.0.27"
+tokio = { version = "1.55.1", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
+tokio-util = { version = "0.7.20", features = ["io"] }
+tracing = "0.1.45"
+wsio-server = "1.1.2"
 
 # -----------------------------------------------------------------------------
 # OS / family-specific dependencies
