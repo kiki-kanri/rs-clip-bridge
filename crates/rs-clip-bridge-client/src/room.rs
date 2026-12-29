@@ -28,13 +28,10 @@ use crate::{
 /// The replaced key pair is kept for as long again.
 pub(crate) const KEY_PAIR_ROTATION_INTERVAL: Duration = Duration::from_mins(10);
 
-/// Longer than [`KEY_PAIR_ROTATION_INTERVAL`], so only devices that stopped announcing keys expire.
-const PEER_LIFETIME: Duration = Duration::from_mins(15);
-
 // Enums
 pub(crate) enum Received {
     Content(ContentPayload),
-    Hello { reply: Option<Bytes> },
+    Hello { is_new_device: bool, reply: Option<Bytes> },
     Ignored,
 }
 
@@ -80,7 +77,10 @@ impl Room {
 
     /// Also drops the expired peers, which [`Self::seal`] relies on.
     pub(crate) fn has_peers(&mut self) -> bool {
-        self.peers.retain(|_, peer| peer.received_at.elapsed() < PEER_LIFETIME);
+        // Longer than `KEY_PAIR_ROTATION_INTERVAL`, so only devices that stopped announcing keys expire.
+        self.peers
+            .retain(|_, peer| peer.received_at.elapsed() < Duration::from_mins(15));
+
         !self.peers.is_empty()
     }
 
@@ -136,6 +136,10 @@ impl Room {
             keys,
             payload: payload.into(),
         })
+    }
+
+    pub(crate) fn id(&self) -> &str {
+        &self.keys.room_id
     }
 
     // Private methods
@@ -207,6 +211,7 @@ impl Room {
         );
 
         Ok(Received::Hello {
+            is_new_device: known_epoch.is_none(),
             reply: hello.wants_reply.then(|| self.hello(false)).transpose()?,
         })
     }
@@ -260,7 +265,7 @@ mod tests {
 
     fn receive_hello(room: &mut Room, packet: &[u8]) -> Option<Bytes> {
         match room.receive(packet).unwrap() {
-            Received::Hello { reply } => reply,
+            Received::Hello { reply, .. } => reply,
             _ => panic!("the hello was not accepted"),
         }
     }

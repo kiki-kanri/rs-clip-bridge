@@ -22,6 +22,8 @@ pub(crate) fn new_client(pairing: Pairing, room_id: String, engine: &Arc<SyncEng
     let init_data = (pairing.auth_key, room_id);
     let ready_engine = Arc::clone(engine);
     let client = WsIoClient::builder(&pairing.server_url)?
+        // Shorter than the shutdown grace period, so that an unreachable server cannot make the shutdown time out.
+        .disconnect_timeout(Duration::from_secs(2))
         .max_reconnect_delay(Duration::from_secs(30))
         .on_session_ready(move |session| Arc::clone(&ready_engine).run_session(session))
         .with_init_handler(move |_, _: Option<()>| std::future::ready(Ok(Some(init_data.clone()))))

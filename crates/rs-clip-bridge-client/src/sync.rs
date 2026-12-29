@@ -119,8 +119,11 @@ impl SyncEngine {
                 state.spawn_transfer(|token| Arc::clone(self).receive_item(token, payload));
                 None
             },
-            Ok(Received::Hello { reply }) => {
-                tracing::info!(component = "sync", "received a key of another device");
+            Ok(Received::Hello { is_new_device, reply }) => {
+                if is_new_device {
+                    tracing::info!(component = "sync", "found another device");
+                }
+
                 reply
             },
             Ok(Received::Ignored) => {
@@ -141,9 +144,9 @@ impl SyncEngine {
 
     /// Announces this device and keeps renewing its key pair. Dropped when the session closes.
     pub(crate) async fn run_session(self: Arc<Self>, session: Arc<WsIoClientSession>) -> anyhow::Result<()> {
-        tracing::info!(component = "sync", "connected");
         let hello = {
             let mut state = self.state.lock();
+            tracing::info!(component = "sync", room_id = state.room.id(), "connected");
             state.session = Some(Arc::clone(&session));
             state.room.connect()?
         };
@@ -169,12 +172,26 @@ impl SyncEngine {
             ContentBody::Inline(encoded) => tokio::task::spawn_blocking(move || decode(&mut &*encoded)).await??,
         };
 
-        tokio::task::spawn_blocking(move || self.clipboard.write(ClipboardItem { content, is_secret }, &token)).await?
+        tokio::task::spawn_blocking(move || self.clipboard.write(ClipboardItem { content, is_secret }, &token))
+            .await??;
+
+        tracing::debug!(component = "sync", ?kind, "received content");
+        Ok(())
     }
 
     async fn send_item(self: Arc<Self>, token: CancellationToken, item: ClipboardItem) -> anyhow::Result<()> {
         let ClipboardItem { content, is_secret } = item;
-        if !self.state.lock().room.has_peers() {
+        let can_send = {
+            let mut state = self.state.lock();
+            state.session.as_ref().is_some_and(|session| session.is_ready()) && state.room.has_peers()
+        };
+
+        if !can_send {
+            tracing::info!(
+                component = "sync",
+                "not sent, because this device is offline or no other device is connected"
+            );
+
             return Ok(());
         }
 
