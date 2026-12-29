@@ -1,5 +1,7 @@
 //! Watches the clipboard of the systems that count its changes.
 
+use std::time::Duration;
+
 use clipboard_master::{
     CallbackResult,
     ClipboardHandler,
@@ -34,6 +36,11 @@ impl<F> Handler<'_, F> {
 
 impl<F: FnMut(anyhow::Result<Option<ClipboardItem>>)> ClipboardHandler for Handler<'_, F> {
     fn on_clipboard_change(&mut self) -> CallbackResult {
+        if cfg!(target_os = "windows") {
+            // Some programs open the clipboard again right after a copy, and would fail if this client had it open.
+            std::thread::sleep(Duration::from_millis(50));
+        }
+
         // One copy can cause several notifications, which may arrive while the content is being read.
         loop {
             let count = platform::change_count();
