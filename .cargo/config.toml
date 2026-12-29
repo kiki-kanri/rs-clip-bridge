@@ -49,6 +49,16 @@ global-min-publish-age = "1 hours"
 # Targets
 
 # Applies to every profile; keep release-only flags out of here.
+
+# Windows does not ship the Visual C++ runtime; the executables carry their own.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = [
+  "-C", "control-flow-guard=yes",
+  # That runtime is linked without its debug info, with a warning for every object.
+  "-C", "link-arg=/ignore:4099",
+  "-C", "target-feature=+crt-static",
+]
+
 [target.x86_64-unknown-linux-gnu]
 rustflags = [
   "-C", "link-arg=-fuse-ld=mold",
