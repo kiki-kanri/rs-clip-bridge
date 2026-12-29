@@ -3,7 +3,10 @@ use std::{
     time::Duration,
 };
 
-use anyhow::bail;
+use anyhow::{
+    bail,
+    ensure,
+};
 use arboard::ImageData;
 use image::RgbaImage;
 use pathkit::Path;
@@ -27,6 +30,14 @@ pub(crate) struct Clipboard {
 
 impl Clipboard {
     pub(crate) fn new(sync_secrets: bool) -> anyhow::Result<Self> {
+        ensure!(
+            cfg!(not(target_os = "linux"))
+                || ["DISPLAY", "WAYLAND_DISPLAY"]
+                    .into_iter()
+                    .any(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty())),
+            "no display found; run this in the desktop session, or set DISPLAY, such as DISPLAY=:0"
+        );
+
         Ok(Self {
             hasher: foldhash::quality::RandomState::default(),
             state: parking_lot::Mutex::new(State {
