@@ -37,6 +37,28 @@ use crate::auth;
 // Constants/Statics
 const AUTH_KEY_HEADER: &str = "rs-clip-bridge-auth-key";
 
+// Enums
+impl IntoResponse for UploadError {
+    fn into_response(self) -> Response {
+        tracing::warn!(
+            component = "blobs",
+            error = &self as &dyn std::error::Error,
+            "upload failed"
+        );
+
+        let status = match self {
+            Self::Busy => StatusCode::SERVICE_UNAVAILABLE,
+            Self::Interrupted(_) => StatusCode::BAD_REQUEST,
+            Self::Io(_) => StatusCode::INTERNAL_SERVER_ERROR,
+            Self::Stalled => StatusCode::REQUEST_TIMEOUT,
+            Self::StorageFull => StatusCode::INSUFFICIENT_STORAGE,
+            Self::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+        };
+
+        status.into_response()
+    }
+}
+
 // Functions
 pub(crate) fn router(store: Arc<BlobStore>) -> Router {
     Router::new()
@@ -81,26 +103,7 @@ async fn require_auth_key(request: Request, next: Next) -> Response {
     }
 }
 
-async fn upload(State(store): State<Arc<BlobStore>>, body: Body) -> Response {
-    let error = match store.upload(body.into_data_stream()).await {
-        Ok(id) => return (StatusCode::CREATED, id).into_response(),
-        Err(error) => error,
-    };
-
-    tracing::warn!(
-        component = "blobs",
-        error = &error as &dyn std::error::Error,
-        "upload failed"
-    );
-
-    let status = match error {
-        UploadError::Busy => StatusCode::SERVICE_UNAVAILABLE,
-        UploadError::Interrupted(_) => StatusCode::BAD_REQUEST,
-        UploadError::Io(_) => StatusCode::INTERNAL_SERVER_ERROR,
-        UploadError::Stalled => StatusCode::REQUEST_TIMEOUT,
-        UploadError::StorageFull => StatusCode::INSUFFICIENT_STORAGE,
-        UploadError::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,
-    };
-
-    status.into_response()
+async fn upload(State(store): State<Arc<BlobStore>>, body: Body) -> anyhow::Result<(StatusCode, String), UploadError> {
+    let id = store.upload(body.into_data_stream()).await?;
+    Ok((StatusCode::CREATED, id))
 }
