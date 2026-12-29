@@ -107,6 +107,7 @@ async fn run() -> anyhow::Result<()> {
         sync_secrets,
     } = Config::load().await?;
 
+    let _instance_lock = config::lock_instance()?;
     let keys = RoomKeys::derive(&pairing.sync_key);
     let room_id = keys.room_id.clone();
     let clipboard = Arc::new(Clipboard::new(sync_secrets).context("failed to open the clipboard")?);
