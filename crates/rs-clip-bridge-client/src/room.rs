@@ -10,6 +10,7 @@ use crate::{
         KeyPair,
         PublicKey,
         RoomKeys,
+        SealedContentKey,
     },
     protocol::{
         ContentHeader,
@@ -77,6 +78,7 @@ impl Room {
         self.hello(true)
     }
 
+    /// Also drops the expired peers, which [`Self::seal`] relies on.
     pub(crate) fn has_peers(&mut self) -> bool {
         self.peers.retain(|_, peer| peer.received_at.elapsed() < PEER_LIFETIME);
         !self.peers.is_empty()
@@ -84,32 +86,7 @@ impl Room {
 
     pub(crate) fn receive(&mut self, packet: &[u8]) -> anyhow::Result<Received> {
         match rmp_serde::from_slice(packet).context("invalid packet")? {
-            Packet::Content { header, keys, payload } => {
-                let ContentHeader { recipients, version } = rmp_serde::from_slice(&header)?;
-                if version <= self.current_version {
-                    return Ok(Received::Ignored);
-                }
-
-                let Some((key_pair, sealed_key)) = std::iter::once(&self.key_pair)
-                    .chain(&self.previous_key_pair)
-                    .find_map(|key_pair| {
-                        let index = recipients.iter().position(|recipient| {
-                            recipient.device_id == self.device_id && recipient.epoch == key_pair.epoch
-                        })?;
-
-                        Some((key_pair, keys.get(index)?))
-                    })
-                else {
-                    return Ok(Received::Ignored);
-                };
-
-                let content_key = self.keys.open_content_key(sealed_key, key_pair, &header)?;
-                let payload = rmp_serde::from_slice(&crypto::message::decrypt(&content_key, &payload, &header)?)?;
-
-                self.clock = self.clock.max(version.clock);
-                self.current_version = version;
-                Ok(Received::Content(payload))
-            },
+            Packet::Content { header, keys, payload } => self.receive_content(&header, &keys, &payload),
             Packet::Hello { hello, tag } => {
                 self.keys.verify_hello(&hello, &tag)?;
                 self.receive_hello(&rmp_serde::from_slice(&hello)?)
@@ -177,6 +154,39 @@ impl Room {
         })
     }
 
+    fn receive_content(
+        &mut self,
+        header: &[u8],
+        sealed_keys: &[SealedContentKey],
+        payload: &[u8],
+    ) -> anyhow::Result<Received> {
+        let ContentHeader { recipients, version } = rmp_serde::from_slice(header)?;
+        if version <= self.current_version {
+            return Ok(Received::Ignored);
+        }
+
+        let Some((key_pair, sealed_key)) =
+            std::iter::once(&self.key_pair)
+                .chain(&self.previous_key_pair)
+                .find_map(|key_pair| {
+                    let index = recipients.iter().position(|recipient| {
+                        recipient.device_id == self.device_id && recipient.epoch == key_pair.epoch
+                    })?;
+
+                    Some((key_pair, sealed_keys.get(index)?))
+                })
+        else {
+            return Ok(Received::Ignored);
+        };
+
+        let content_key = self.keys.open_content_key(sealed_key, key_pair, header)?;
+        let payload = rmp_serde::from_slice(&crypto::message::decrypt(&content_key, payload, header)?)?;
+
+        self.clock = self.clock.max(version.clock);
+        self.current_version = version;
+        Ok(Received::Content(payload))
+    }
+
     fn receive_hello(&mut self, hello: &Hello) -> anyhow::Result<Received> {
         // Even from a known key, because the clock may have advanced while this device was disconnected.
         self.clock = self.clock.max(hello.clock);
@@ -227,6 +237,7 @@ mod tests {
     fn payload(text: &'static str) -> ContentPayload {
         ContentPayload {
             body: ContentBody::Inline(Bytes::from_static(text.as_bytes())),
+            is_secret: false,
             kind: ContentKind::Text,
         }
     }

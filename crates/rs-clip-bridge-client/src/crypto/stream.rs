@@ -18,6 +18,7 @@ use super::keys::ContentKey;
 
 // Constants/Statics
 pub(crate) const CHUNK_SIZE: usize = 64 * 1024;
+const ENCRYPTED_CHUNK_SIZE: usize = CHUNK_SIZE + TAG_SIZE;
 const TAG_SIZE: usize = 16;
 
 // Structs
@@ -38,10 +39,10 @@ impl<R: BufRead> DecryptReader<R> {
     }
 
     fn decrypt_next_chunk(&mut self, mut decryptor: DecryptorBE32<ChaCha20Poly1305>) -> io::Result<()> {
-        let mut chunk = Vec::with_capacity(CHUNK_SIZE + TAG_SIZE);
+        let mut chunk = Vec::with_capacity(ENCRYPTED_CHUNK_SIZE);
         self.inner
             .by_ref()
-            .take((CHUNK_SIZE + TAG_SIZE) as u64)
+            .take(ENCRYPTED_CHUNK_SIZE as u64)
             .read_to_end(&mut chunk)?;
 
         let decrypted = if self.inner.fill_buf()?.is_empty() {
@@ -85,7 +86,7 @@ pub(crate) struct EncryptWriter<W> {
 impl<W: Write> EncryptWriter<W> {
     pub(crate) fn new(inner: W, key: &ContentKey) -> Self {
         Self {
-            chunk: Vec::with_capacity(CHUNK_SIZE + TAG_SIZE),
+            chunk: Vec::with_capacity(ENCRYPTED_CHUNK_SIZE),
             encryptor: EncryptorBE32::new(key.into(), &[0; 7].into()),
             inner,
         }
@@ -128,7 +129,6 @@ mod tests {
     use super::*;
 
     const KEY: ContentKey = [7; 32];
-    const ENCRYPTED_CHUNK_SIZE: usize = CHUNK_SIZE + TAG_SIZE;
 
     fn encrypt(plaintext: &[u8]) -> Vec<u8> {
         let mut encrypted = Vec::new();

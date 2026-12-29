@@ -5,6 +5,10 @@ use tokio_util::sync::CancellationToken;
 use wsio_client::session::WsIoClientSession;
 
 use crate::{
+    clipboard::{
+        Clipboard,
+        ClipboardItem,
+    },
     content::{
         Content,
         ContentKind,
@@ -25,7 +29,7 @@ use crate::{
 // Constants/Statics
 
 /// Larger contents go through a blob, so they do not hold up the messages behind them.
-const MAX_INLINE_COMPRESSED_SIZE: usize = 1024 * 1024;
+const MAX_INLINE_ENCODED_SIZE: usize = 1024 * 1024;
 
 // Structs
 struct State {
@@ -36,7 +40,7 @@ struct State {
 }
 
 impl State {
-    /// The transfer has to check its token before it takes effect, under the lock of this state.
+    /// The transfer has to check its token before it takes effect, under the lock of this state or the clipboard.
     fn spawn_transfer<Fut>(&mut self, transfer: impl FnOnce(CancellationToken) -> Fut)
     where
         Fut: Future<Output = anyhow::Result<()>> + Send + 'static,
@@ -55,22 +59,17 @@ impl State {
 
 pub(crate) struct SyncEngine {
     blobs: BlobClient,
+    clipboard: Arc<Clipboard>,
     max_content_bytes: u64,
-    received_tx: tokio::sync::mpsc::UnboundedSender<Content>,
     state: parking_lot::Mutex<State>,
 }
 
 impl SyncEngine {
-    pub(crate) fn new(
-        room: Room,
-        blobs: BlobClient,
-        max_content_bytes: u64,
-        received_tx: tokio::sync::mpsc::UnboundedSender<Content>,
-    ) -> Self {
+    pub(crate) fn new(room: Room, blobs: BlobClient, clipboard: Arc<Clipboard>, max_content_bytes: u64) -> Self {
         Self {
             blobs,
+            clipboard,
             max_content_bytes,
-            received_tx,
             state: parking_lot::Mutex::new(State {
                 room,
                 session: None,
@@ -79,11 +78,13 @@ impl SyncEngine {
         }
     }
 
-    /// Handles a local clipboard change.
-    pub(crate) fn send(self: &Arc<Self>, content: Content) {
-        self.state
-            .lock()
-            .spawn_transfer(|token| Arc::clone(self).send_content(token, content));
+    /// Cancels the transfer in progress, even for `None`, a change that is not synced.
+    pub(crate) fn handle_local_change(self: &Arc<Self>, item: Option<ClipboardItem>) {
+        let mut state = self.state.lock();
+        match item {
+            Some(item) => state.spawn_transfer(|token| Arc::clone(self).send_item(token, item)),
+            None => state.transfer_token.cancel(),
+        }
     }
 
     /// Returns the reply to send, if any.
@@ -91,7 +92,7 @@ impl SyncEngine {
         let mut state = self.state.lock();
         match state.room.receive(packet) {
             Ok(Received::Content(payload)) => {
-                state.spawn_transfer(|token| Arc::clone(self).receive_content(token, payload));
+                state.spawn_transfer(|token| Arc::clone(self).receive_item(token, payload));
                 None
             },
             Ok(Received::Hello { reply }) => {
@@ -132,37 +133,28 @@ impl SyncEngine {
     }
 
     // Private methods
-    async fn receive_content(self: Arc<Self>, token: CancellationToken, payload: ContentPayload) -> anyhow::Result<()> {
-        let ContentPayload { body, kind } = payload;
+    async fn receive_item(self: Arc<Self>, token: CancellationToken, payload: ContentPayload) -> anyhow::Result<()> {
+        let ContentPayload { body, is_secret, kind } = payload;
         let max_bytes = self.max_content_bytes;
         let content = match body {
             ContentBody::Blob { id, key } => {
                 self.blobs
-                    .download(&id, &key, move |reader| Content::decompress(kind, reader, max_bytes))
+                    .download(&id, &key, move |reader| Content::decode(kind, reader, max_bytes))
                     .await?
             },
-            ContentBody::Inline(compressed) => {
-                tokio::task::spawn_blocking(move || Content::decompress(kind, &*compressed, max_bytes)).await??
+            ContentBody::Inline(encoded) => {
+                tokio::task::spawn_blocking(move || Content::decode(kind, &*encoded, max_bytes)).await??
             },
         };
 
-        let _state = self.state.lock();
-        if !token.is_cancelled() {
-            // Fails only while the client is shutting down.
-            let _ = self.received_tx.send(content);
-        }
-
-        Ok(())
+        tokio::task::spawn_blocking(move || self.clipboard.write(ClipboardItem { content, is_secret }, &token)).await?
     }
 
-    async fn send_content(self: Arc<Self>, token: CancellationToken, content: Content) -> anyhow::Result<()> {
-        if content.size() > self.max_content_bytes {
-            tracing::info!(
-                component = "sync",
-                size = content.size(),
-                "skipped content that is too large"
-            );
-
+    async fn send_item(self: Arc<Self>, token: CancellationToken, item: ClipboardItem) -> anyhow::Result<()> {
+        let ClipboardItem { content, is_secret } = item;
+        let size = content.size();
+        if size > self.max_content_bytes {
+            tracing::info!(component = "sync", size, "skipped content that is too large");
             return Ok(());
         }
 
@@ -171,17 +163,17 @@ impl SyncEngine {
         }
 
         let kind = ContentKind::from(&content);
-        let compressed = Bytes::from(tokio::task::spawn_blocking(move || content.compress()).await??);
-        let body = if compressed.len() > MAX_INLINE_COMPRESSED_SIZE {
+        let encoded = Bytes::from(tokio::task::spawn_blocking(move || content.encode()).await??);
+        let body = if encoded.len() > MAX_INLINE_ENCODED_SIZE {
             let key = rand::random();
             let id = self
                 .blobs
-                .upload(&key, move |writer| writer.write_all(&compressed))
+                .upload(&key, move |writer| writer.write_all(&encoded))
                 .await?;
 
             ContentBody::Blob { id, key }
         } else {
-            ContentBody::Inline(compressed)
+            ContentBody::Inline(encoded)
         };
 
         let (session, packet) = {
@@ -195,9 +187,11 @@ impl SyncEngine {
                 return Ok(());
             }
 
-            (session, state.room.seal(&ContentPayload { body, kind })?)
+            (session, state.room.seal(&ContentPayload { body, is_secret, kind })?)
         };
 
-        transport::ws_io::send(&session, &packet).await
+        transport::ws_io::send(&session, &packet).await?;
+        tracing::debug!(component = "sync", ?kind, size, "sent content");
+        Ok(())
     }
 }

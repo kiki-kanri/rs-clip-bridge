@@ -22,6 +22,7 @@ use kikiutils::{
 };
 use url::Url;
 
+mod clipboard;
 mod config;
 mod content;
 mod crypto;
@@ -31,11 +32,11 @@ mod sync;
 mod transport;
 
 use self::{
+    clipboard::Clipboard,
     config::{
         Config,
         Pairing,
     },
-    content::Content,
     crypto::keys::RoomKeys,
     room::Room,
     sync::SyncEngine,
@@ -101,16 +102,17 @@ async fn run() -> anyhow::Result<()> {
     let Config {
         max_content_bytes,
         pairing,
+        sync_secrets,
     } = Config::load().await?;
 
     let keys = RoomKeys::derive(&pairing.sync_key);
     let room_id = keys.room_id.clone();
-    let (received_tx, mut received_rx) = tokio::sync::mpsc::unbounded_channel();
+    let clipboard = Arc::new(Clipboard::new(sync_secrets).context("failed to open the clipboard")?);
     let engine = Arc::new(SyncEngine::new(
         Room::new(keys),
         BlobClient::new(&pairing)?,
+        Arc::clone(&clipboard),
         max_content_bytes,
-        received_tx,
     ));
 
     let client = ws_io::new_client(pairing, room_id, &engine)?;
@@ -128,18 +130,21 @@ async fn run() -> anyhow::Result<()> {
         }
     });
 
-    // TODO: replace stdin and stdout with the clipboard.
-    let handle = tokio::runtime::Handle::current();
+    // Not a blocking task, which the runtime would wait for at exit.
+    let (watch_ended_tx, watch_ended_rx) = tokio::sync::oneshot::channel();
+    let runtime = tokio::runtime::Handle::current();
     std::thread::spawn(move || {
-        let _guard = handle.enter();
-        for line in std::io::stdin().lines().map_while(anyhow::Result::ok) {
-            engine.send(Content::Text(line));
-        }
+        let _guard = runtime.enter();
+        let _ = watch_ended_tx.send(clipboard.watch(|item| engine.handle_local_change(item)));
     });
 
-    tokio::task::spawn(async move {
-        while let Some(Content::Text(text)) = received_rx.recv().await {
-            let _ = writeln!(std::io::stdout(), "{text}");
+    let watch_task = task_manager.spawn_critical(async move |token| {
+        tokio::select! {
+            () = token.cancelled() => Ok(()),
+            result = watch_ended_rx => {
+                result?.context("failed to watch the clipboard")?;
+                bail!("the clipboard is no longer watched")
+            },
         }
     });
 
@@ -147,5 +152,6 @@ async fn run() -> anyhow::Result<()> {
         .shutdown_on_signal_or_exit(Duration::from_secs(5), &logger_guard)
         .await?;
 
-    client_task.await?
+    client_task.await??;
+    watch_task.await?
 }

@@ -48,6 +48,7 @@ pub(crate) struct ContentHeader {
 #[derive(Deserialize, Serialize)]
 pub(crate) struct ContentPayload {
     pub(crate) body: ContentBody,
+    pub(crate) is_secret: bool,
     pub(crate) kind: ContentKind,
 }
 

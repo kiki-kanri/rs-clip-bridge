@@ -81,6 +81,7 @@ full = []
 [dependencies]
 aead-stream = "0.6.0"
 anyhow = "1.0.105"
+arboard = "3.7.0"
 base64 = "0.23.1"
 bytes = { version = "1.12.2", features = ["serde"] }
 chacha20poly1305 = "0.11.0"
@@ -91,6 +92,7 @@ futures-util = { version = "0.3.34", default-features = false }
 hkdf = "0.13.0"
 hmac = "0.13.0"
 hpke = { version = "0.15.3", default-features = false, features = ["alloc", "chacha", "getrandom", "hkdfsha2", "mlkem", "x25519"] }
+image = { version = "0.25.10", default-features = false, features = ["png"] }
 kikiutils = { version = "1.7.0", features = ["global-allocator", "logger", "signal", "task"] }
 parking_lot = "0.13.0"
 pathkit = { version = "5.2.0", features = ["async-fs-ops"] }
@@ -99,7 +101,7 @@ reqwest = { version = "0.13.5", default-features = false, features = ["rustls", 
 rmp-serde = "1.3.1"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
-serde_with = { version = "3.25.0", default-features = false, features = ["base64", "macros", "std"] }
+serde_with = { version = "3.25.0", features = ["base64"] }
 sha2 = "0.11.3"
 strum = { version = "0.28.0", features = ["derive"] }
 tokio = { version = "1.55.1", features = ["io-util", "macros", "rt-multi-thread", "sync", "time"] }
@@ -122,15 +124,21 @@ zstd = { version = "0.14.6", default-features = false }
 
 # Linux-only deps.
 [target.'cfg(target_os = "linux")'.dependencies]
-
+arboard = { version = "3.7.0", features = ["wayland-data-control"] }
+tokio = { version = "1.55.1", features = ["net"] }
+wl-clipboard-rs = "0.9.5"
+x11rb = { version = "0.13.2", features = ["xfixes"] }
 
 # macOS-only deps.
 [target.'cfg(target_os = "macos")'.dependencies]
-
+clipboard-master = "4.1.0"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSPasteboard", "std"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSArray", "NSString", "std"] }
 
 # Windows-only deps. Usually same as cfg(windows), but kept explicit for template clarity.
 [target.'cfg(target_os = "windows")'.dependencies]
-
+clipboard-master = "4.1.0"
+clipboard-win = "5.5.1"
 
 [target.'cfg(target_family = "wasm")'.dependencies]
 

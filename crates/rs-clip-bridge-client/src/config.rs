@@ -30,6 +30,8 @@ pub(crate) struct Config {
     /// Applies to the uncompressed content, in both directions.
     pub(crate) max_content_bytes: u64,
     pub(crate) pairing: Pairing,
+    /// Whether to send contents that a password manager marks as secret.
+    pub(crate) sync_secrets: bool,
 }
 
 impl Config {
@@ -55,6 +57,7 @@ impl Config {
         let json = serde_json::to_vec_pretty(&Self {
             max_content_bytes: DEFAULT_MAX_CONTENT_BYTES,
             pairing,
+            sync_secrets: false,
         })?;
 
         path.create_parent_dir_all().await?;

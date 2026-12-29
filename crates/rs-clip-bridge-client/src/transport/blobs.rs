@@ -86,7 +86,7 @@ impl BlobClient {
         &self,
         id: &str,
         key: &ContentKey,
-        read: impl FnOnce(&mut dyn Read) -> io::Result<T> + Send + 'static,
+        read: impl FnOnce(&mut dyn Read) -> anyhow::Result<T> + Send + 'static,
     ) -> anyhow::Result<T> {
         let mut url = self.url.clone();
         // Escapes the ID, which comes from the server and must not lead to other hosts or paths.
@@ -109,9 +109,7 @@ impl BlobClient {
             .take_until(dropped.cancelled_owned());
 
         let mut reader = DecryptReader::new(SyncIoBridge::new(StreamReader::new(Box::pin(body))), key);
-        tokio::task::spawn_blocking(move || read(&mut reader))
-            .await?
-            .context("failed to download a blob")
+        tokio::task::spawn_blocking(move || read(&mut reader)).await?
     }
 
     /// Returns the ID of the blob.
