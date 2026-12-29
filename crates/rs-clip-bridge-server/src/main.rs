@@ -1,8 +1,5 @@
 use std::{
-    sync::{
-        Arc,
-        LazyLock,
-    },
+    sync::Arc,
     time::Duration,
 };
 
@@ -34,8 +31,6 @@ use self::{
 };
 
 // Constants/Statics
-static APP_TASK_MANAGER: LazyLock<TaskManager> = LazyLock::new(TaskManager::new);
-
 #[global_allocator]
 static GLOBAL: GlobalAllocator = GlobalAllocator;
 
@@ -63,23 +58,32 @@ async fn main() -> anyhow::Result<()> {
     let blob_store = Arc::new(BlobStore::from_env().await?);
     tracing::info!(component = "server", addr = %listener.local_addr()?, "listening");
 
-    let server_task = APP_TASK_MANAGER.spawn_critical(async move |token| {
+    let task_manager = TaskManager::new();
+    let server_task = task_manager.spawn_critical(async move |token| {
         let app = Router::new()
             .route("/health", get(StatusCode::OK))
             .merge(blobs::routes::router(blob_store))
             .layer(ws_io::init_and_get_tower_layer());
 
         // Axum does not wait for upgraded connections, so close those first.
+        let shutdown_token = token.clone();
         let shutdown = async move {
-            token.cancelled().await;
+            shutdown_token.cancelled().await;
             WS_IO_SERVER.shutdown().await;
         };
 
-        serve(listener, app).with_graceful_shutdown(shutdown).await
+        tokio::select! {
+            result = serve(listener, app).with_graceful_shutdown(shutdown) => result,
+            // Shorter than the shutdown grace period, so that slow transfers cannot make the shutdown time out.
+            () = async {
+                token.cancelled().await;
+                tokio::time::sleep(Duration::from_secs(4)).await;
+            } => Ok(()),
+        }
     });
 
     // Below Docker's default stop timeout of 10 seconds.
-    APP_TASK_MANAGER
+    task_manager
         .shutdown_on_signal_or_exit(Duration::from_secs(5), &logger_guard)
         .await?;
 
