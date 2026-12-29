@@ -12,17 +12,6 @@ use clipboard_win::{
 
 pub(super) use super::master::watch;
 
-// Constants/Statics
-
-/// The presence of these formats asks other programs to ignore the clipboard.
-const PRESENCE_MARKERS: [&str; 2] = [
-    "Clipboard Viewer Ignore",
-    "ExcludeClipboardContentFromMonitorProcessing",
-];
-
-/// A zero in these formats forbids what they are named after.
-const PERMISSION_MARKERS: [&str; 2] = ["CanIncludeInClipboardHistory", "CanUploadToCloudClipboard"];
-
 // Functions
 pub(super) fn change_count() -> u64 {
     // Zero without access to the clipboard, which reading it then reports.
@@ -36,13 +25,16 @@ pub(super) fn is_secret() -> bool {
             .filter(|&format| is_format_avail(format))
     };
 
-    PRESENCE_MARKERS
-        .into_iter()
-        .any(|name| available_format(name).is_some())
-        || PERMISSION_MARKERS
+    [
+        "Clipboard Viewer Ignore",
+        "ExcludeClipboardContentFromMonitorProcessing",
+    ]
+    .into_iter()
+    .any(|name| available_format(name).is_some())
+        || ["CanIncludeInClipboardHistory", "CanUploadToCloudClipboard"]
             .into_iter()
             .filter_map(available_format)
-            // A marker that cannot be read counts as a zero.
+            // A zero forbids what the format is named after. A marker that cannot be read counts as one.
             .any(|format| !get_clipboard::<Vec<u8>, _>(RawData(format)).is_ok_and(|value| !value.starts_with(&[0; 4])))
 }
 

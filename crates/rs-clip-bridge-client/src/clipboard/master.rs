@@ -24,7 +24,7 @@ impl<F> Handler<'_, F> {
         // Windows does not keep two threads of one process from opening the clipboard at the same time, which breaks a
         // write in progress.
         let mut state = self.clipboard.state.lock();
-        let content = super::read_content(&mut state.clipboard, true, true)?;
+        let content = super::retry_while_occupied(|| super::read_content(&mut state.clipboard, true, true))?;
         Ok(content.map(|content| ClipboardItem {
             content,
             is_secret: platform::is_secret(),

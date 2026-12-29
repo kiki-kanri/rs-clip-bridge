@@ -27,15 +27,6 @@ use crate::{
     content::Content,
 };
 
-// Constants/Statics
-const IMAGE_MIME_TYPE: &str = "image/png";
-
-/// The application that owns the clipboard may hang.
-const READ_TIMEOUT: Duration = Duration::from_secs(10);
-
-/// In order of preference.
-const TEXT_MIME_TYPES: [&str; 3] = ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"];
-
 // Functions
 pub(super) fn watch(
     mut watcher: Watcher,
@@ -70,7 +61,9 @@ fn read_item(mime_types: &[String], offer: &mut Offer<'_>) -> anyhow::Result<Opt
     }
 
     if content.is_none()
-        && let Some(mime_type) = TEXT_MIME_TYPES.into_iter().find_map(find)
+        && let Some(mime_type) = ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"]
+            .into_iter()
+            .find_map(find)
     {
         content = Some(String::from_utf8(read(offer, mime_type)?)?)
             .filter(|text| !text.is_empty())
@@ -78,7 +71,7 @@ fn read_item(mime_types: &[String], offer: &mut Offer<'_>) -> anyhow::Result<Opt
     }
 
     if content.is_none()
-        && let Some(mime_type) = find(IMAGE_MIME_TYPE)
+        && let Some(mime_type) = find("image/png")
     {
         let image = image::load_from_memory_with_format(&read(offer, mime_type)?, ImageFormat::Png)?;
         content = Some(Content::Image(image.into_rgba8()));
@@ -106,7 +99,8 @@ fn read(offer: &mut Offer<'_>, mime_type: &str) -> anyhow::Result<Vec<u8>> {
     Handle::current().block_on(async {
         let mut bytes = Vec::new();
         let mut reader = pipe::Receiver::from_owned_fd(pipe)?;
-        tokio::time::timeout(READ_TIMEOUT, reader.read_to_end(&mut bytes))
+        // The application that owns the clipboard may hang.
+        tokio::time::timeout(Duration::from_secs(10), reader.read_to_end(&mut bytes))
             .await
             .context("the application that owns the clipboard does not respond")??;
 

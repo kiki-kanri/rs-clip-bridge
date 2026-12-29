@@ -1,6 +1,9 @@
 use std::time::Duration;
 
-use anyhow::ensure;
+use anyhow::{
+    Context,
+    ensure,
+};
 use x11rb::{
     connection::Connection,
     protocol::{
@@ -29,16 +32,13 @@ use crate::{
     clipboard::ClipboardItem,
 };
 
-// Constants/Statics
-const POLL_INTERVAL: Duration = Duration::from_millis(1);
-
-/// The application that owns the clipboard may hang. As long as `arboard` waits for the content.
-const READ_TIMEOUT: Duration = Duration::from_secs(4);
+// Structs
 
 x11rb::atom_manager! {
     Atoms: AtomsCookie {
         CLIPBOARD,
         TARGETS,
+        PNG: b"image/png",
         SECRET_HINT: SECRET_HINT_MIME_TYPE.as_bytes(),
         URI_LIST: URI_LIST_MIME_TYPE.as_bytes(),
         // The text formats that `arboard` reads.
@@ -100,7 +100,18 @@ fn read_item(clipboard: &mut arboard::Clipboard, atoms: &Atoms) -> anyhow::Resul
     .any(|format| formats.contains(format));
 
     // Some owners, such as xclip, answer any request with whatever they have, which `arboard` treats as an error.
-    let content = clipboard::read_content(clipboard, formats.contains(&atoms.URI_LIST), has_text)?;
+    let mut read = || clipboard::read_content(clipboard, formats.contains(&atoms.URI_LIST), has_text);
+    let content = if formats.contains(&atoms.PNG) {
+        // `arboard` finds no content when the owner pauses for 10 ms between two parts of a large image.
+        let content = (0..3)
+            .find_map(|_| read().transpose())
+            .context("the application that owns the clipboard did not send the image")??;
+
+        Some(content)
+    } else {
+        read()?
+    };
+
     Ok(content.map(|content| ClipboardItem {
         content,
         is_secret: formats.contains(&atoms.SECRET_HINT),
@@ -136,7 +147,8 @@ fn read_formats(atoms: &Atoms) -> anyhow::Result<Vec<Atom>> {
     )?;
 
     connection.flush()?;
-    let deadline = std::time::Instant::now() + READ_TIMEOUT;
+    // The application that owns the clipboard may hang. As long as `arboard` waits for the content.
+    let deadline = std::time::Instant::now() + Duration::from_secs(4);
     let property = loop {
         match connection.poll_for_event()? {
             Some(Event::SelectionNotify(notification)) => break notification.property,
@@ -147,7 +159,7 @@ fn read_formats(atoms: &Atoms) -> anyhow::Result<Vec<Atom>> {
                     "the application that owns the clipboard does not respond"
                 );
 
-                std::thread::sleep(POLL_INTERVAL);
+                std::thread::sleep(Duration::from_millis(1));
             },
         }
     };

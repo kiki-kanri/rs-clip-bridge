@@ -1,4 +1,7 @@
-use std::hash::BuildHasher;
+use std::{
+    hash::BuildHasher,
+    time::Duration,
+};
 
 use anyhow::bail;
 use arboard::ImageData;
@@ -28,6 +31,7 @@ impl Clipboard {
             hasher: foldhash::quality::RandomState::default(),
             state: parking_lot::Mutex::new(State {
                 clipboard: arboard::Clipboard::new()?,
+                current_hash: None,
                 ignored_hash: None,
             }),
             sync_secrets,
@@ -39,6 +43,7 @@ impl Clipboard {
     /// `on_change` runs under the same lock as [`Self::write`], so a write it cancels cannot replace the change.
     pub(crate) fn watch(&self, on_change: impl Fn(Option<ClipboardItem>)) -> anyhow::Result<()> {
         let on_item = |item: anyhow::Result<Option<ClipboardItem>>| {
+            let read_failed = item.is_err();
             let item = item.unwrap_or_else(|error| {
                 tracing::warn!(
                     component = "clipboard",
@@ -51,12 +56,21 @@ impl Clipboard {
 
             let hash = item.as_ref().map(|item| self.hasher.hash_one(&item.content));
             let mut state = self.state.lock();
+            state.current_hash = hash;
             if hash.is_some() && hash == state.ignored_hash {
                 return;
             }
 
             let is_secret = item.as_ref().is_some_and(|item| item.is_secret);
-            state.ignored_hash = if is_secret { hash } else { None };
+            // Kept after a failed read, because a clipboard manager may be offering the same content again.
+            if !read_failed {
+                state.ignored_hash = hash.filter(|_| is_secret);
+            }
+
+            if is_secret && !self.sync_secrets {
+                tracing::info!(component = "clipboard", "not sent, because it is marked as secret");
+            }
+
             on_change(item.filter(|_| self.sync_secrets || !is_secret));
         };
 
@@ -64,39 +78,28 @@ impl Clipboard {
     }
 
     /// Does nothing when the token is cancelled.
-    pub(crate) fn write(&self, item: ClipboardItem, token: &CancellationToken) -> anyhow::Result<()> {
+    pub(crate) fn write(&self, mut item: ClipboardItem, token: &CancellationToken) -> anyhow::Result<()> {
+        if cfg!(target_os = "windows")
+            && let Content::Text(text) = &mut item.content
+        {
+            // Other systems send CRLF as it is, which `write_to` would turn into CR CR LF.
+            *text = text.replace("\r\n", "\n");
+        }
+
         let hash = self.hasher.hash_one(&item.content);
         let mut state = self.state.lock();
         if token.is_cancelled() {
             return Ok(());
         }
 
-        if cfg!(target_os = "windows") && matches!(item.content, Content::Files(_)) {
-            // Otherwise `arboard` leaves an earlier image on the clipboard.
-            state.clipboard.clear()?;
+        // Otherwise two clients that see the same clipboard, such as through a remote desktop, would send each other
+        // the same content forever. Only skipped once, because the clipboard may have been cleared unnoticed.
+        if state.current_hash.take() == Some(hash) {
+            return Ok(());
         }
 
-        let set = state.clipboard.set();
-        let set = if item.is_secret {
-            platform::mark_secret(set)
-        } else {
-            set
-        };
-
-        match item.content {
-            // `arboard` leaves out the marker there, so the clipboard history and the cloud would get the image.
-            Content::Image(_) if item.is_secret && cfg!(target_os = "windows") => {
-                bail!("secret images are not supported on Windows")
-            },
-            Content::Files(paths) => set.file_list(&paths),
-            Content::Image(image) => set.image(ImageData {
-                width: image.width() as usize,
-                height: image.height() as usize,
-                bytes: image.into_raw().into(),
-            }),
-            Content::Text(text) => set.text(text),
-        }?;
-
+        retry_while_occupied(|| item.write_to(&mut state.clipboard))?;
+        state.current_hash = Some(hash);
         state.ignored_hash = Some(hash);
         Ok(())
     }
@@ -108,10 +111,45 @@ pub(crate) struct ClipboardItem {
     pub(crate) is_secret: bool,
 }
 
+impl ClipboardItem {
+    fn write_to(&self, clipboard: &mut arboard::Clipboard) -> anyhow::Result<()> {
+        if cfg!(target_os = "windows") && matches!(self.content, Content::Files(_)) {
+            // Otherwise `arboard` leaves an earlier image on the clipboard.
+            clipboard.clear()?;
+        }
+
+        let set = clipboard.set();
+        let set = if self.is_secret {
+            platform::mark_secret(set)
+        } else {
+            set
+        };
+
+        match &self.content {
+            // `arboard` leaves out the marker there, so the clipboard history and the cloud would get the image.
+            Content::Image(_) if self.is_secret && cfg!(target_os = "windows") => {
+                bail!("secret images are not supported on Windows")
+            },
+            Content::Files(paths) => set.file_list(paths),
+            Content::Image(image) => set.image(ImageData {
+                width: image.width() as usize,
+                height: image.height() as usize,
+                bytes: image.as_raw().into(),
+            }),
+            Content::Text(text) if cfg!(target_os = "windows") => set.text(text.replace('\n', "\r\n")),
+            Content::Text(text) => set.text(text),
+        }?;
+
+        Ok(())
+    }
+}
+
 struct State {
     clipboard: arboard::Clipboard,
-    /// Of the last content when it was written here or is a secret. GNOME offers a secret again without its marker once
-    /// the application that owns it exits.
+    /// Of the content that was last read or written, unless a write was skipped since.
+    current_hash: Option<u64>,
+    /// Of the last content that could be read, when it was written here or is a secret. GNOME offers a secret again
+    /// without its marker once the application that owns it exits.
     ignored_hash: Option<u64>,
 }
 
@@ -135,7 +173,11 @@ fn read_content(
         && let Some(text) = if_available(clipboard.get_text())?
         && !text.is_empty()
     {
-        return Ok(Some(Content::Text(text)));
+        return Ok(Some(Content::Text(if cfg!(target_os = "windows") {
+            text.replace("\r\n", "\n")
+        } else {
+            text
+        })));
     }
 
     Ok(if_available(clipboard.get_image())?.and_then(|image| {
@@ -153,5 +195,22 @@ fn if_available<T>(result: anyhow::Result<T, arboard::Error>) -> anyhow::Result<
         Ok(value) => Ok(Some(value)),
         Err(arboard::Error::ContentNotAvailable) => Ok(None),
         Err(error) => Err(error.into()),
+    }
+}
+
+/// Other programs that react to the same change, such as the clipboard history of Windows, may hold the clipboard for
+/// longer than the 25 ms that `arboard` waits.
+fn retry_while_occupied<T>(mut access: impl FnMut() -> anyhow::Result<T>) -> anyhow::Result<T> {
+    let deadline = std::time::Instant::now() + Duration::from_secs(1);
+    loop {
+        match access() {
+            Err(error)
+                if matches!(error.downcast_ref(), Some(arboard::Error::ClipboardOccupied))
+                    && std::time::Instant::now() < deadline =>
+            {
+                std::thread::sleep(Duration::from_millis(10));
+            },
+            result => return result,
+        }
     }
 }
