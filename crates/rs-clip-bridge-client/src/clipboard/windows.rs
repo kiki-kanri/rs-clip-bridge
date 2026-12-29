@@ -34,7 +34,7 @@ pub(super) fn is_secret() -> bool {
         || ["CanIncludeInClipboardHistory", "CanUploadToCloudClipboard"]
             .into_iter()
             .filter_map(available_format)
-            // A zero forbids what the format is named after. A marker that cannot be read counts as one.
+            // A zero forbids what the format is named after. A marker that cannot be read counts as zero.
             .any(|format| !get_clipboard::<Vec<u8>, _>(RawData(format)).is_ok_and(|value| !value.starts_with(&[0; 4])))
 }
 

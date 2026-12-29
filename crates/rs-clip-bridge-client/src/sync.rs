@@ -35,7 +35,8 @@ use crate::{
 
 // Constants/Statics
 
-/// Larger contents go through a blob, so they do not hold up the messages behind them.
+/// Larger contents go through a blob, so they do not hold up the messages behind them. Has to stay well below
+/// `MAX_MESSAGE_SIZE` of the server.
 const MAX_INLINE_SIZE: usize = 1024 * 1024;
 
 // Structs

@@ -36,7 +36,7 @@ FROM build-${TARGETARCH} AS build-stage
 
 ## Prebuild a dummy project to populate the compiled dependency cache
 ## The workspace does not load without the sources of the client
-## The locked cache also makes the architectures take turns, because Cargo would corrupt a registry that both write to
+## The locked cache also makes the architectures take turns, because Cargo fails when both unpack crates into one registry
 RUN --mount=type=cache,id=rs-clip-bridge-server-cargo-git,target=/usr/local/cargo/git \
     --mount=type=cache,id=rs-clip-bridge-server-cargo-registry,target=/usr/local/cargo/registry \
     --mount=type=cache,id=rs-clip-bridge-server-target,sharing=locked,target=/cargo-target \
@@ -90,7 +90,7 @@ ENTRYPOINT ["tini", "--"]
 CMD ["./docker-entrypoint.sh"]
 
 ## Configure remaining runtime defaults
-## A blob is larger than its content, so the limit leaves room above the 100 MiB that clients allow by default
+## A blob can be larger than its content, so the limit leaves room above the 100 MiB that clients allow by default
 ENV RS_CLIP_BRIDGE_BLOB_DIR='/tmp' \
     RS_CLIP_BRIDGE_BLOB_MAX_BYTES=134217728 \
     RS_CLIP_BRIDGE_BLOB_MAX_TOTAL_BYTES=1073741824 \

@@ -35,6 +35,7 @@ use self::{
 static GLOBAL: GlobalAllocator = GlobalAllocator;
 
 // Main
+
 // Enough for I/O. The default is one per CPU, and each takes about 4 MB of memory.
 #[tokio::main(worker_threads = 2)]
 async fn main() -> anyhow::Result<()> {

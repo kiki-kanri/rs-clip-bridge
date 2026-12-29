@@ -38,6 +38,7 @@ impl<R: BufRead> DecryptReader<R> {
         }
     }
 
+    // Private methods
     fn decrypt_next_chunk(&mut self, mut decryptor: DecryptorBE32<ChaCha20Poly1305>) -> io::Result<()> {
         let mut chunk = Vec::with_capacity(ENCRYPTED_CHUNK_SIZE);
         self.inner

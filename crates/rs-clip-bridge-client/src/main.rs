@@ -51,16 +51,6 @@ use self::{
 #[global_allocator]
 static GLOBAL: GlobalAllocator = GlobalAllocator;
 
-// Structs
-
-/// Syncs the clipboard with your other devices, end-to-end encrypted. Runs the sync when no command is given.
-#[derive(Parser)]
-#[command(version)]
-struct Cli {
-    #[command(subcommand)]
-    command: Option<Command>,
-}
-
 // Enums
 #[derive(Subcommand)]
 enum Command {
@@ -72,7 +62,18 @@ enum Command {
     PairingCode,
 }
 
+// Structs
+
+/// Syncs the clipboard with your other devices, end-to-end encrypted. Runs the sync when no command is given.
+#[derive(Parser)]
+#[command(version)]
+struct Cli {
+    #[command(subcommand)]
+    command: Option<Command>,
+}
+
 // Main
+
 // Enough for I/O. The default is one per CPU, and each takes about 4 MB of memory.
 #[tokio::main(worker_threads = 2)]
 async fn main() -> anyhow::Result<()> {

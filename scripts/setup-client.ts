@@ -84,6 +84,7 @@ async function changeSettings() {
 }
 
 async function installClient(assetName: string) {
+    // Not with fetchLatestGithubRelease, because GitHub does not count a prerelease as the latest release.
     const release = await httpGet<Parameters<typeof downloadGithubReleaseAsset>[0]>(
         'https://api.github.com/repos/kiki-kanri/rs-clip-bridge/releases/tags/latest',
         'fetch the latest release',
@@ -116,7 +117,7 @@ async function offerShortcut() {
     const shortcut = new Path(desktopDir, 'rs-clip-bridge.lnk');
     if (await shortcut.exists() || !await confirm({ message: 'Create a desktop shortcut?' })) return;
 
-    // The window would close at once and take an error with it.
+    // Without `pause`, the window would close at once and take an error with it.
     await runPowershell(
         `$shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($env:SHORTCUT); $shortcut.TargetPath = $env:ComSpec; $shortcut.Arguments = '/c ""' + $env:EXECUTABLE + '" || pause"'; $shortcut.Save()`,
         {
@@ -128,7 +129,6 @@ async function offerShortcut() {
     logger.success(`Created ${shortcut.value}.`);
 }
 
-/** Moves an existing configuration away, and restores it when the pairing fails. */
 async function pair() {
     const method = await resolveValue({
         choices: [

@@ -99,7 +99,6 @@ fn read(offer: &mut Offer<'_>, mime_type: &str) -> anyhow::Result<Vec<u8>> {
     Handle::current().block_on(async {
         let mut bytes = Vec::new();
         let mut reader = pipe::Receiver::from_owned_fd(pipe)?;
-        // The application that owns the clipboard may hang.
         tokio::time::timeout(Duration::from_secs(10), reader.read_to_end(&mut bytes))
             .await
             .context("the application that owns the clipboard does not respond")??;

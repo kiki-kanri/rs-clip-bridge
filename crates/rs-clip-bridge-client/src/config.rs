@@ -30,6 +30,8 @@ use serde_with::{
 use url::Url;
 
 // Structs
+
+/// `scripts/setup-client.ts` edits the file too, so its fields and path have to match there.
 #[derive(Deserialize, Serialize)]
 pub(crate) struct Config {
     /// Applies to the uncompressed content, in both directions.
@@ -109,6 +111,7 @@ impl Pairing {
         Ok(BASE64_URL_SAFE_NO_PAD.encode(serde_json::to_vec(self)?))
     }
 
+    // Private methods
     fn validate(&self) -> anyhow::Result<()> {
         ensure!(
             matches!(self.server_url.scheme(), "ws" | "wss"),

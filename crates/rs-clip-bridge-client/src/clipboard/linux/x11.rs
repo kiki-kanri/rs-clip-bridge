@@ -147,7 +147,7 @@ fn read_formats(atoms: &Atoms) -> anyhow::Result<Vec<Atom>> {
     )?;
 
     connection.flush()?;
-    // The application that owns the clipboard may hang. As long as `arboard` waits for the content.
+    // As long as `arboard` waits for the content.
     let deadline = std::time::Instant::now() + Duration::from_secs(4);
     let property = loop {
         match connection.poll_for_event()? {

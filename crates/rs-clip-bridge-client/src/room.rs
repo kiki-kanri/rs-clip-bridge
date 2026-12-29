@@ -239,16 +239,13 @@ mod tests {
         Room::new(RoomKeys::derive(&[sync_key; 32]))
     }
 
-    fn payload(text: &'static str) -> ContentPayload {
-        ContentPayload {
+    fn send(room: &mut Room, text: &'static str) -> Bytes {
+        room.seal(&ContentPayload {
             body: ContentBody::Inline(Bytes::from_static(text.as_bytes())),
             is_secret: false,
             kind: ContentKind::Text,
-        }
-    }
-
-    fn send(room: &mut Room, text: &'static str) -> Bytes {
-        room.seal(&payload(text)).unwrap()
+        })
+        .unwrap()
     }
 
     /// Returns `None` when the message is ignored.
@@ -259,7 +256,7 @@ mod tests {
                 ..
             }) => Ok(Some(text)),
             Received::Ignored => Ok(None),
-            _ => panic!("not an inline content"),
+            _ => panic!("not inline content"),
         }
     }
 
@@ -355,11 +352,7 @@ mod tests {
     #[test]
     fn keeps_a_replaced_key_pair_for_one_rotation() {
         let (mut first, mut second) = connected_pair();
-        let sealed = [
-            send(&mut first, "one"),
-            send(&mut first, "two"),
-            send(&mut first, "three"),
-        ];
+        let sealed = [send(&mut first, "one"), send(&mut first, "two")];
 
         second.rotate_key_pair().unwrap();
         assert_eq!(receive(&mut second, &sealed[0]).unwrap().unwrap(), "one");
