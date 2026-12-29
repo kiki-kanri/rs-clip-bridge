@@ -12,10 +12,6 @@ use walkdir::WalkDir;
 
 use super::archive;
 
-// Constants/Statics
-const MAX_AGE: Duration = Duration::from_hours(24);
-const MAX_TOTAL_BYTES: u64 = 1024 * 1024 * 1024;
-
 // Structs
 
 /// The directory that keeps received files for pasting, with a subdirectory for each time files were received.
@@ -81,7 +77,7 @@ impl ReceivedFiles {
         let mut total = size(&latest);
         for (modified, directory) in directories.into_iter().rev() {
             total += size(&directory);
-            if total > MAX_TOTAL_BYTES || modified.elapsed().is_ok_and(|age| age > MAX_AGE) {
+            if total > 1024 * 1024 * 1024 || modified.elapsed().is_ok_and(|age| age > Duration::from_hours(24)) {
                 directory.remove_dir_all_sync()?;
             }
         }

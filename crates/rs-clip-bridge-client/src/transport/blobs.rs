@@ -46,12 +46,6 @@ use crate::{
     },
 };
 
-// Constants/Statics
-const AUTH_KEY_HEADER: &str = "rs-clip-bridge-auth-key";
-
-/// Keeps the server from filling the memory. Its IDs have 32 characters.
-const MAX_BLOB_ID_SIZE: u64 = 64;
-
 // Structs
 
 /// Dropping the future of a transfer aborts it.
@@ -68,7 +62,7 @@ impl BlobClient {
         let client = Client::builder()
             .connect_timeout(Duration::from_secs(10))
             .default_headers(HeaderMap::from_iter([(
-                HeaderName::from_static(AUTH_KEY_HEADER),
+                HeaderName::from_static("rs-clip-bridge-auth-key"),
                 auth_key,
             )]))
             // Reqwest would send the auth key along to other hosts.
@@ -143,7 +137,8 @@ impl BlobClient {
 
         let mut id = String::new();
         StreamReader::new(response.bytes_stream().map_err(io::Error::other))
-            .take(MAX_BLOB_ID_SIZE)
+            // Keeps the server from filling the memory. Its IDs have 32 characters.
+            .take(64)
             .read_to_string(&mut id)
             .await?;
 

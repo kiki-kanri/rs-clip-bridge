@@ -27,7 +27,6 @@ pub(crate) mod received_files;
 use self::received_files::ReceivedFiles;
 
 // Constants/Statics
-const RGBA_BYTES_PER_PIXEL: u64 = 4;
 const ZSTD_LEVEL: i32 = 3;
 
 // Enums
@@ -53,7 +52,7 @@ impl Content {
                 // `QoiDecoder` reads single bytes.
                 let decoder = QoiDecoder::new(BufReader::new(zstd::Decoder::new(encoded)?))?;
                 let (width, height) = decoder.dimensions();
-                let size = u64::from(width) * u64::from(height) * RGBA_BYTES_PER_PIXEL;
+                let size = u64::from(width) * u64::from(height) * 4;
                 ensure!(size <= max_bytes, "the image is too large");
                 Ok(Self::Image(DynamicImage::from_decoder(decoder)?.into_rgba8()))
             },

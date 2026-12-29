@@ -21,9 +21,6 @@ use serde_with::{
 };
 use url::Url;
 
-// Constants/Statics
-const DEFAULT_MAX_CONTENT_BYTES: u64 = 100 * 1024 * 1024;
-
 // Structs
 #[derive(Deserialize, Serialize)]
 pub(crate) struct Config {
@@ -55,7 +52,7 @@ impl Config {
         ensure!(!path.try_exists().await?, "already set up; delete {path} to start over");
 
         let json = serde_json::to_vec_pretty(&Self {
-            max_content_bytes: DEFAULT_MAX_CONTENT_BYTES,
+            max_content_bytes: 100 * 1024 * 1024,
             pairing,
             sync_secrets: false,
         })?;

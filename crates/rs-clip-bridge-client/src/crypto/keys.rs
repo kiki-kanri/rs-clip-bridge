@@ -27,7 +27,6 @@ use serde::{
 
 // Constants/Statics
 const CONTENT_KEY_INFO: &[u8] = b"rs-clip-bridge/v1/content-key";
-const PSK_ID: &[u8] = b"rs-clip-bridge/v1/sync-key";
 
 // Types
 
@@ -126,7 +125,7 @@ impl RoomKeys {
 
     // Private methods
     fn psk_bundle(&self) -> PskBundle<'_> {
-        PskBundle::new(&self.hpke_psk, PSK_ID).expect("the PSK and its ID are not empty")
+        PskBundle::new(&self.hpke_psk, b"rs-clip-bridge/v1/sync-key").expect("the PSK and its ID are not empty")
     }
 }
 

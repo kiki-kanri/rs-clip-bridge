@@ -26,11 +26,6 @@ use tokio::{
     },
 };
 
-// Constants/Statics
-const BLOB_LIFETIME: Duration = Duration::from_mins(10);
-const MAX_CONCURRENT_UPLOADS: usize = 16;
-const UPLOAD_IDLE_TIMEOUT: Duration = Duration::from_secs(30);
-
 // Enums
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum UploadError {
@@ -99,7 +94,7 @@ impl BlobStore {
                 "RS_CLIP_BRIDGE_BLOB_MAX_TOTAL_BYTES",
             )?)),
             max_blob_bytes: env::required_parse("RS_CLIP_BRIDGE_BLOB_MAX_BYTES")?,
-            upload_slots: Semaphore::new(MAX_CONCURRENT_UPLOADS),
+            upload_slots: Semaphore::new(16),
         })
     }
 
@@ -120,7 +115,7 @@ impl BlobStore {
             .open_with_options(OpenOptions::new().write(true).create_new(true))
             .await?;
 
-        while let Some(chunk) = tokio::time::timeout(UPLOAD_IDLE_TIMEOUT, body.next())
+        while let Some(chunk) = tokio::time::timeout(Duration::from_secs(30), body.next())
             .await
             .map_err(|_| UploadError::Stalled)?
         {
@@ -146,7 +141,7 @@ impl BlobStore {
 
         let store = Arc::clone(self);
         tokio::task::spawn(async move {
-            tokio::time::sleep(BLOB_LIFETIME).await;
+            tokio::time::sleep(Duration::from_mins(10)).await;
             // Bound, so the file is deleted after the lock is released.
             let _expired = store.blobs.lock().remove(&id);
         });

@@ -34,9 +34,6 @@ use super::store::{
 };
 use crate::auth;
 
-// Constants/Statics
-const AUTH_KEY_HEADER: &str = "rs-clip-bridge-auth-key";
-
 // Enums
 impl IntoResponse for UploadError {
     fn into_response(self) -> Response {
@@ -93,7 +90,7 @@ async fn download(State(store): State<Arc<BlobStore>>, Path(id): Path<String>) -
 async fn require_auth_key(request: Request, next: Next) -> Response {
     let authorized = request
         .headers()
-        .get(AUTH_KEY_HEADER)
+        .get("rs-clip-bridge-auth-key")
         .is_some_and(|auth_key| auth::is_authorized(auth_key.as_bytes()));
 
     if authorized {
