@@ -1,5 +1,12 @@
+use std::fs::{
+    File,
+    OpenOptions,
+    TryLockError,
+};
+
 use anyhow::{
     Context,
+    bail,
     ensure,
 };
 use base64::{
@@ -9,6 +16,7 @@ use base64::{
 use pathkit::{
     Path,
     async_fs_ops::AsyncFsOps,
+    sync_fs_ops::SyncFsOps,
 };
 use reqwest::header::HeaderValue;
 use serde::{
@@ -41,7 +49,14 @@ impl Config {
             .with_context(context)?
             .context("not set up yet; run the create or join command first")?;
 
-        serde_json::from_slice(&json).with_context(context)
+        let config: Self = serde_json::from_slice(&json).with_context(context)?;
+        // Users may edit the file.
+        config
+            .pairing
+            .validate()
+            .with_context(|| format!("invalid settings in {path}"))?;
+
+        Ok(config)
     }
 
     /// Refuses to replace an existing configuration, whose sync key may exist nowhere else.
@@ -115,6 +130,23 @@ impl Pairing {
 }
 
 // Functions
+
+/// Keeps a second client of the same user from running, which would send every content twice. The system releases the
+/// lock when the file is closed, even after a crash. Requires an existing configuration.
+pub(crate) fn lock_instance() -> anyhow::Result<File> {
+    let path = config_path()?.with_file_name("client.lock");
+    let context = || format!("failed to lock {path}");
+    let file = path
+        .open_with_options_sync(OpenOptions::new().create(true).truncate(false).write(true))
+        .with_context(context)?;
+
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(TryLockError::WouldBlock) => bail!("already running"),
+        Err(TryLockError::Error(error)) => Err(error).with_context(context),
+    }
+}
+
 fn config_path() -> anyhow::Result<Path> {
     // Not the roaming directory on Windows, which would copy the keys to other machines.
     let directory = dirs::config_local_dir().context("failed to find the configuration directory")?;
