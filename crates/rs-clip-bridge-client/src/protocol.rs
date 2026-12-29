@@ -28,7 +28,7 @@ pub(crate) enum Packet {
     Hello {
         /// An encoded [`Hello`].
         hello: Bytes,
-        tag: Bytes,
+        tag: blake3::Hash,
     },
 }
 

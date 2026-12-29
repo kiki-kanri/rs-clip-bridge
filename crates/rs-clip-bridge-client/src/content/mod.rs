@@ -1,5 +1,5 @@
 use std::io::{
-    Cursor,
+    BufReader,
     Read,
     Write,
 };
@@ -8,11 +8,10 @@ use anyhow::ensure;
 use image::{
     DynamicImage,
     ImageDecoder,
-    Limits,
     RgbaImage,
-    codecs::png::{
-        PngDecoder,
-        PngEncoder,
+    codecs::qoi::{
+        QoiDecoder,
+        QoiEncoder,
     },
 };
 use pathkit::Path;
@@ -50,27 +49,35 @@ impl Content {
     ) -> anyhow::Result<Self> {
         match kind {
             ContentKind::Files => Ok(Self::Files(received_files.unpack(encoded, max_bytes)?)),
-            ContentKind::Image => Self::decode_png(read_to_limit(encoded, max_bytes)?, max_bytes),
+            ContentKind::Image => {
+                // `QoiDecoder` reads single bytes.
+                let decoder = QoiDecoder::new(BufReader::new(zstd::Decoder::new(encoded)?))?;
+                let (width, height) = decoder.dimensions();
+                let size = u64::from(width) * u64::from(height) * RGBA_BYTES_PER_PIXEL;
+                ensure!(size <= max_bytes, "the image is too large");
+                Ok(Self::Image(DynamicImage::from_decoder(decoder)?.into_rgba8()))
+            },
             ContentKind::Text => {
-                let bytes = read_to_limit(zstd::Decoder::new(encoded)?, max_bytes)?;
-                Ok(Self::Text(String::from_utf8(bytes)?))
+                let mut text = String::new();
+                zstd::Decoder::new(encoded)?
+                    .take(max_bytes + 1)
+                    .read_to_string(&mut text)?;
+
+                ensure!(text.len() as u64 <= max_bytes, "the text is too large");
+                Ok(Self::Text(text))
             },
         }
-    }
-
-    pub(crate) fn decode_png(png: Vec<u8>, max_bytes: u64) -> anyhow::Result<Self> {
-        // Metadata is decompressed before the size check below, and `PngDecoder::new` does not limit it.
-        let decoder = PngDecoder::with_limits(Cursor::new(png), Limits::default())?;
-        let (width, height) = decoder.dimensions();
-        let size = (u64::from(width) * u64::from(height)).saturating_mul(RGBA_BYTES_PER_PIXEL);
-        ensure!(size <= max_bytes, "the image is too large");
-        Ok(Self::Image(DynamicImage::from_decoder(decoder)?.into_rgba8()))
     }
 
     pub(crate) fn encode(&self, writer: impl Write) -> anyhow::Result<()> {
         match self {
             Self::Files(paths) => archive::pack(paths, writer),
-            Self::Image(image) => Ok(image.write_with_encoder(PngEncoder::new(writer))?),
+            Self::Image(image) => {
+                let mut encoder = zstd::Encoder::new(writer, ZSTD_LEVEL)?;
+                image.write_with_encoder(QoiEncoder::new(&mut encoder))?;
+                encoder.finish()?;
+                Ok(())
+            },
             Self::Text(text) => Ok(zstd::stream::copy_encode(text.as_bytes(), writer, ZSTD_LEVEL)?),
         }
     }
@@ -82,12 +89,4 @@ impl Content {
             Self::Text(text) => Ok(text.len() as u64),
         }
     }
-}
-
-// Functions
-fn read_to_limit(reader: impl Read, max_bytes: u64) -> anyhow::Result<Vec<u8>> {
-    let mut bytes = Vec::new();
-    reader.take(max_bytes + 1).read_to_end(&mut bytes)?;
-    ensure!(bytes.len() as u64 <= max_bytes, "the content is too large");
-    Ok(bytes)
 }

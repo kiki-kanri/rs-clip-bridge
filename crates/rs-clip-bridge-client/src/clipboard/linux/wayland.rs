@@ -4,6 +4,7 @@ use std::{
 };
 
 use anyhow::Context;
+use image::ImageFormat;
 use pathkit::Path;
 use tokio::{
     io::AsyncReadExt,
@@ -28,9 +29,6 @@ use crate::{
 
 // Constants/Statics
 const IMAGE_MIME_TYPE: &str = "image/png";
-
-/// The limit that `arboard` applies on X11.
-const MAX_IMAGE_BYTES: u64 = 512 * 1024 * 1024;
 
 /// The application that owns the clipboard may hang.
 const READ_TIMEOUT: Duration = Duration::from_secs(10);
@@ -82,7 +80,8 @@ fn read_item(mime_types: &[String], offer: &mut Offer<'_>) -> anyhow::Result<Opt
     if content.is_none()
         && let Some(mime_type) = find(IMAGE_MIME_TYPE)
     {
-        content = Some(Content::decode_png(read(offer, mime_type)?, MAX_IMAGE_BYTES)?);
+        let image = image::load_from_memory_with_format(&read(offer, mime_type)?, ImageFormat::Png)?;
+        content = Some(Content::Image(image.into_rgba8()));
     }
 
     Ok(content.map(|content| ClipboardItem {

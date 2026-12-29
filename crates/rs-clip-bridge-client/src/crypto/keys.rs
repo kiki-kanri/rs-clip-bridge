@@ -1,15 +1,12 @@
-use anyhow::Context;
+use anyhow::{
+    Context,
+    ensure,
+};
 use base64::{
     Engine,
     prelude::BASE64_URL_SAFE_NO_PAD,
 };
 use bytes::Bytes;
-use hkdf::Hkdf;
-use hmac::{
-    Hmac,
-    KeyInit,
-    Mac,
-};
 use hpke::{
     Deserializable,
     Kem,
@@ -27,11 +24,9 @@ use serde::{
     Deserialize,
     Serialize,
 };
-use sha2::Sha256;
 
 // Constants/Statics
 const CONTENT_KEY_INFO: &[u8] = b"rs-clip-bridge/v1/content-key";
-const KDF_SALT: &[u8] = b"rs-clip-bridge/v1";
 const PSK_ID: &[u8] = b"rs-clip-bridge/v1/sync-key";
 
 // Types
@@ -70,24 +65,15 @@ pub(crate) struct RoomKeys {
 
 impl RoomKeys {
     pub(crate) fn derive(sync_key: &[u8; 32]) -> Self {
-        let hkdf = Hkdf::<Sha256>::new(Some(KDF_SALT), sync_key);
-        let expand = |label: &str| {
-            let mut key = [0; 32];
-            hkdf.expand(label.as_bytes(), &mut key)
-                .expect("HKDF-SHA256 can output 32 bytes");
-
-            key
-        };
-
         Self {
-            hello_key: expand("hello-key"),
-            hpke_psk: expand("hpke-psk"),
-            room_id: BASE64_URL_SAFE_NO_PAD.encode(expand("room-id")),
+            hello_key: blake3::derive_key("rs-clip-bridge/v1/hello-key", sync_key),
+            hpke_psk: blake3::derive_key("rs-clip-bridge/v1/hpke-psk", sync_key),
+            room_id: BASE64_URL_SAFE_NO_PAD.encode(blake3::derive_key("rs-clip-bridge/v1/room-id", sync_key)),
         }
     }
 
-    pub(crate) fn hello_tag(&self, hello: &[u8]) -> Bytes {
-        self.hello_mac(hello).finalize().into_bytes().to_vec().into()
+    pub(crate) fn hello_tag(&self, hello: &[u8]) -> blake3::Hash {
+        blake3::keyed_hash(&self.hello_key, hello)
     }
 
     pub(crate) fn open_content_key(
@@ -128,19 +114,17 @@ impl RoomKeys {
         })
     }
 
-    pub(crate) fn verify_hello(&self, hello: &[u8], tag: &[u8]) -> anyhow::Result<()> {
-        self.hello_mac(hello)
-            .verify_slice(tag)
-            .context("a hello is not from a device with the same sync key")
+    pub(crate) fn verify_hello(&self, hello: &[u8], tag: &blake3::Hash) -> anyhow::Result<()> {
+        // `Hash` compares in constant time.
+        ensure!(
+            self.hello_tag(hello) == *tag,
+            "a hello is not from a device with the same sync key"
+        );
+
+        Ok(())
     }
 
     // Private methods
-    fn hello_mac(&self, hello: &[u8]) -> Hmac<Sha256> {
-        Hmac::new_from_slice(&self.hello_key)
-            .expect("HMAC accepts keys of any length")
-            .chain_update(hello)
-    }
-
     fn psk_bundle(&self) -> PskBundle<'_> {
         PskBundle::new(&self.hpke_psk, PSK_ID).expect("the PSK and its ID are not empty")
     }
