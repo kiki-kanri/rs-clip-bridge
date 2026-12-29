@@ -20,7 +20,10 @@ use x11rb::{
     wrapper::ConnectionExt as _,
 };
 
-use super::SECRET_HINT_MIME_TYPE;
+use super::{
+    SECRET_HINT_MIME_TYPE,
+    URI_LIST_MIME_TYPE,
+};
 use crate::{
     clipboard,
     clipboard::ClipboardItem,
@@ -37,6 +40,7 @@ x11rb::atom_manager! {
         CLIPBOARD,
         TARGETS,
         SECRET_HINT: SECRET_HINT_MIME_TYPE.as_bytes(),
+        URI_LIST: URI_LIST_MIME_TYPE.as_bytes(),
         // The text formats that `arboard` reads.
         STRING,
         TEXT,
@@ -95,13 +99,8 @@ fn read_item(clipboard: &mut arboard::Clipboard, atoms: &Atoms) -> anyhow::Resul
     .iter()
     .any(|format| formats.contains(format));
 
-    // Some owners, such as xclip, answer a request for text with whatever they have, which `arboard` treats as an error.
-    let content = if has_text {
-        clipboard::read_content(clipboard)?
-    } else {
-        clipboard::read_image(clipboard)?
-    };
-
+    // Some owners, such as xclip, answer any request with whatever they have, which `arboard` treats as an error.
+    let content = clipboard::read_content(clipboard, formats.contains(&atoms.URI_LIST), has_text)?;
     Ok(content.map(|content| ClipboardItem {
         content,
         is_secret: formats.contains(&atoms.SECRET_HINT),

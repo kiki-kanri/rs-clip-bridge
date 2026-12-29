@@ -37,6 +37,7 @@ use self::{
         Config,
         Pairing,
     },
+    content::received_files::ReceivedFiles,
     crypto::keys::RoomKeys,
     room::Room,
     sync::SyncEngine,
@@ -112,6 +113,7 @@ async fn run() -> anyhow::Result<()> {
         Room::new(keys),
         BlobClient::new(&pairing)?,
         Arc::clone(&clipboard),
+        ReceivedFiles::open().context("failed to open the directory for received files")?,
         max_content_bytes,
     ));
 

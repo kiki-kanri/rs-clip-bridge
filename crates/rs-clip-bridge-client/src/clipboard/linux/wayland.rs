@@ -4,18 +4,23 @@ use std::{
 };
 
 use anyhow::Context;
+use pathkit::Path;
 use tokio::{
     io::AsyncReadExt,
     net::unix::pipe,
     runtime::Handle,
 };
+use url::Url;
 use wl_clipboard_rs::watch::{
     ClipboardEvent,
     Offer,
     Watcher,
 };
 
-use super::SECRET_HINT_MIME_TYPE;
+use super::{
+    SECRET_HINT_MIME_TYPE,
+    URI_LIST_MIME_TYPE,
+};
 use crate::{
     clipboard::ClipboardItem,
     content::Content,
@@ -60,7 +65,15 @@ fn read_item(mime_types: &[String], offer: &mut Offer<'_>) -> anyhow::Result<Opt
     };
 
     let mut content = None;
-    if let Some(mime_type) = TEXT_MIME_TYPES.into_iter().find_map(find) {
+    if let Some(mime_type) = find(URI_LIST_MIME_TYPE) {
+        content = Some(parse_uri_list(&String::from_utf8(read(offer, mime_type)?)?))
+            .filter(|paths| !paths.is_empty())
+            .map(Content::Files);
+    }
+
+    if content.is_none()
+        && let Some(mime_type) = TEXT_MIME_TYPES.into_iter().find_map(find)
+    {
         content = Some(String::from_utf8(read(offer, mime_type)?)?)
             .filter(|text| !text.is_empty())
             .map(Content::Text);
@@ -76,6 +89,17 @@ fn read_item(mime_types: &[String], offer: &mut Offer<'_>) -> anyhow::Result<Opt
         content,
         is_secret: find(SECRET_HINT_MIME_TYPE).is_some(),
     }))
+}
+
+/// Leaves out links to websites, which browsers offer in this format too.
+fn parse_uri_list(uri_list: &str) -> Vec<Path> {
+    uri_list
+        .lines()
+        .filter_map(|line| Url::parse(line).ok())
+        // `to_file_path` would also take the path of a link to localhost.
+        .filter(|url| url.scheme() == "file")
+        .filter_map(|url| Some(url.to_file_path().ok()?.into()))
+        .collect()
 }
 
 fn read(offer: &mut Offer<'_>, mime_type: &str) -> anyhow::Result<Vec<u8>> {

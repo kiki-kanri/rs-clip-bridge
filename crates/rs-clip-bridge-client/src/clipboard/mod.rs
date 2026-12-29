@@ -3,6 +3,7 @@ use std::hash::BuildHasher;
 use anyhow::bail;
 use arboard::ImageData;
 use image::RgbaImage;
+use pathkit::Path;
 use tokio_util::sync::CancellationToken;
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -70,6 +71,11 @@ impl Clipboard {
             return Ok(());
         }
 
+        if cfg!(target_os = "windows") && matches!(item.content, Content::Files(_)) {
+            // Otherwise `arboard` leaves an earlier image on the clipboard.
+            state.clipboard.clear()?;
+        }
+
         let set = state.clipboard.set();
         let set = if item.is_secret {
             platform::mark_secret(set)
@@ -82,6 +88,7 @@ impl Clipboard {
             Content::Image(_) if item.is_secret && cfg!(target_os = "windows") => {
                 bail!("secret images are not supported on Windows")
             },
+            Content::Files(paths) => set.file_list(&paths),
             Content::Image(image) => set.image(ImageData {
                 width: image.width() as usize,
                 height: image.height() as usize,
@@ -110,18 +117,27 @@ struct State {
 
 // Functions
 
-/// Prefers text, because spreadsheets attach an image to copied cells.
-fn read_content(clipboard: &mut arboard::Clipboard) -> anyhow::Result<Option<Content>, arboard::Error> {
-    if let Some(text) = if_available(clipboard.get_text())?
+/// Prefers files, because file managers attach their paths as text, and text to images, because spreadsheets attach an
+/// image to copied cells.
+fn read_content(
+    clipboard: &mut arboard::Clipboard,
+    may_have_files: bool,
+    may_have_text: bool,
+) -> anyhow::Result<Option<Content>> {
+    if may_have_files
+        && let Some(paths) = if_available(clipboard.get().file_list())?
+        && !paths.is_empty()
+    {
+        return Ok(Some(Content::Files(paths.into_iter().map(Path::from).collect())));
+    }
+
+    if may_have_text
+        && let Some(text) = if_available(clipboard.get_text())?
         && !text.is_empty()
     {
         return Ok(Some(Content::Text(text)));
     }
 
-    read_image(clipboard)
-}
-
-fn read_image(clipboard: &mut arboard::Clipboard) -> anyhow::Result<Option<Content>, arboard::Error> {
     Ok(if_available(clipboard.get_image())?.and_then(|image| {
         RgbaImage::from_raw(
             image.width.try_into().ok()?,
@@ -132,10 +148,10 @@ fn read_image(clipboard: &mut arboard::Clipboard) -> anyhow::Result<Option<Conte
     }))
 }
 
-fn if_available<T>(result: anyhow::Result<T, arboard::Error>) -> anyhow::Result<Option<T>, arboard::Error> {
+fn if_available<T>(result: anyhow::Result<T, arboard::Error>) -> anyhow::Result<Option<T>> {
     match result {
         Ok(value) => Ok(Some(value)),
         Err(arboard::Error::ContentNotAvailable) => Ok(None),
-        Err(error) => Err(error),
+        Err(error) => Err(error.into()),
     }
 }

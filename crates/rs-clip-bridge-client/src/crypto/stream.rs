@@ -110,8 +110,10 @@ impl<W: Write> Write for EncryptWriter<W> {
                 .encrypt_next_in_place(&[], &mut self.chunk)
                 .map_err(io::Error::other)?;
 
-            self.inner.write_all(&self.chunk)?;
+            let written = self.inner.write_all(&self.chunk);
+            // Even after an error, because `tar` writes again when it is dropped.
             self.chunk.clear();
+            written?;
         }
 
         let written = buffer.len().min(CHUNK_SIZE - self.chunk.len());
@@ -178,6 +180,16 @@ mod tests {
             flipped,
         ] {
             assert_eq!(decrypt(&modified).unwrap_err().kind(), io::ErrorKind::InvalidData);
+        }
+    }
+
+    #[test]
+    fn can_be_written_to_after_an_error() {
+        let mut full = [0; 10];
+        let mut writer = EncryptWriter::new(&mut full[..], &KEY);
+        for _ in 0..2 {
+            let error = writer.write_all(&vec![1; 2 * CHUNK_SIZE]).unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::WriteZero);
         }
     }
 }

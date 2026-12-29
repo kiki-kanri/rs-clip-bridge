@@ -24,6 +24,8 @@ use super::{
 /// an empty one to Xwayland.
 const SECRET_HINT_MIME_TYPE: &str = "x-kde-passwordManagerHint";
 
+const URI_LIST_MIME_TYPE: &str = "text/uri-list";
+
 // Functions
 pub(super) fn mark_secret(set: Set<'_>) -> Set<'_> {
     set.exclude_from_history()

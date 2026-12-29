@@ -11,6 +11,7 @@ use anyhow::Context;
 use futures_util::{
     StreamExt,
     TryStreamExt,
+    stream,
 };
 use reqwest::{
     Body,
@@ -116,26 +117,29 @@ impl BlobClient {
     pub(crate) async fn upload(
         &self,
         key: &ContentKey,
-        write: impl FnOnce(&mut dyn Write) -> io::Result<()> + Send + 'static,
+        write: impl FnOnce(&mut dyn Write) -> anyhow::Result<()> + Send + 'static,
     ) -> anyhow::Result<String> {
         let (writer, reader) = tokio::io::duplex(CHUNK_SIZE);
         let mut writer = EncryptWriter::new(SyncIoBridge::new(writer), key);
         let write_task = tokio::task::spawn_blocking(move || {
             write(&mut writer)?;
-            writer.finish()
+            anyhow::Ok(writer.finish()?)
         });
 
-        // Before the result of the write task, which only reports a broken pipe when the server refuses the upload.
+        // Without this error, the body would end normally and the server would keep an incomplete blob.
+        let write_error = stream::once(write_task).filter_map(async |result| {
+            let error = result.map_err(anyhow::Error::from).flatten().err()?;
+            Some(Err(io::Error::other(error)))
+        });
+
         let response = self
             .client
             .post(self.url.clone())
-            .body(Body::wrap_stream(ReaderStream::new(reader)))
+            .body(Body::wrap_stream(ReaderStream::new(reader).chain(write_error)))
             .send()
             .await?
             .error_for_status()
             .context("failed to upload a blob")?;
-
-        write_task.await?.context("failed to write a blob")?;
 
         let mut id = String::new();
         StreamReader::new(response.bytes_stream().map_err(io::Error::other))

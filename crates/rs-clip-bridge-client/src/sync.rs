@@ -1,4 +1,10 @@
-use std::sync::Arc;
+use std::{
+    io::{
+        Read,
+        Write,
+    },
+    sync::Arc,
+};
 
 use bytes::Bytes;
 use tokio_util::sync::CancellationToken;
@@ -12,6 +18,7 @@ use crate::{
     content::{
         Content,
         ContentKind,
+        received_files::ReceivedFiles,
     },
     protocol::{
         ContentBody,
@@ -29,7 +36,7 @@ use crate::{
 // Constants/Statics
 
 /// Larger contents go through a blob, so they do not hold up the messages behind them.
-const MAX_INLINE_ENCODED_SIZE: usize = 1024 * 1024;
+const MAX_INLINE_SIZE: usize = 1024 * 1024;
 
 // Structs
 struct State {
@@ -61,15 +68,23 @@ pub(crate) struct SyncEngine {
     blobs: BlobClient,
     clipboard: Arc<Clipboard>,
     max_content_bytes: u64,
+    received_files: ReceivedFiles,
     state: parking_lot::Mutex<State>,
 }
 
 impl SyncEngine {
-    pub(crate) fn new(room: Room, blobs: BlobClient, clipboard: Arc<Clipboard>, max_content_bytes: u64) -> Self {
+    pub(crate) fn new(
+        room: Room,
+        blobs: BlobClient,
+        clipboard: Arc<Clipboard>,
+        received_files: ReceivedFiles,
+        max_content_bytes: u64,
+    ) -> Self {
         Self {
             blobs,
             clipboard,
             max_content_bytes,
+            received_files,
             state: parking_lot::Mutex::new(State {
                 room,
                 session: None,
@@ -78,8 +93,17 @@ impl SyncEngine {
         }
     }
 
-    /// Cancels the transfer in progress, even for `None`, a change that is not synced.
+    /// Ignores received files. Any other change cancels the transfer in progress, even `None`, which is not synced.
     pub(crate) fn handle_local_change(self: &Arc<Self>, item: Option<ClipboardItem>) {
+        if let Some(ClipboardItem {
+            content: Content::Files(paths),
+            ..
+        }) = &item
+            && self.received_files.contains(paths)
+        {
+            return;
+        }
+
         let mut state = self.state.lock();
         match item {
             Some(item) => state.spawn_transfer(|token| Arc::clone(self).send_item(token, item)),
@@ -135,16 +159,14 @@ impl SyncEngine {
     // Private methods
     async fn receive_item(self: Arc<Self>, token: CancellationToken, payload: ContentPayload) -> anyhow::Result<()> {
         let ContentPayload { body, is_secret, kind } = payload;
-        let max_bytes = self.max_content_bytes;
+        let engine = Arc::clone(&self);
+        let decode = move |encoded: &mut dyn Read| {
+            Content::decode(kind, encoded, engine.max_content_bytes, &engine.received_files)
+        };
+
         let content = match body {
-            ContentBody::Blob { id, key } => {
-                self.blobs
-                    .download(&id, &key, move |reader| Content::decode(kind, reader, max_bytes))
-                    .await?
-            },
-            ContentBody::Inline(encoded) => {
-                tokio::task::spawn_blocking(move || Content::decode(kind, &*encoded, max_bytes)).await??
-            },
+            ContentBody::Blob { id, key } => self.blobs.download(&id, &key, decode).await?,
+            ContentBody::Inline(encoded) => tokio::task::spawn_blocking(move || decode(&mut &*encoded)).await??,
         };
 
         tokio::task::spawn_blocking(move || self.clipboard.write(ClipboardItem { content, is_secret }, &token)).await?
@@ -152,28 +174,33 @@ impl SyncEngine {
 
     async fn send_item(self: Arc<Self>, token: CancellationToken, item: ClipboardItem) -> anyhow::Result<()> {
         let ClipboardItem { content, is_secret } = item;
-        let size = content.size();
-        if size > self.max_content_bytes {
-            tracing::info!(component = "sync", size, "skipped content that is too large");
-            return Ok(());
-        }
-
         if !self.state.lock().room.has_peers() {
             return Ok(());
         }
 
         let kind = ContentKind::from(&content);
-        let encoded = Bytes::from(tokio::task::spawn_blocking(move || content.encode()).await??);
-        let body = if encoded.len() > MAX_INLINE_ENCODED_SIZE {
-            let key = rand::random();
-            let id = self
-                .blobs
-                .upload(&key, move |writer| writer.write_all(&encoded))
-                .await?;
+        let (content, size) = tokio::task::spawn_blocking(move || content.size().map(|size| (content, size))).await??;
 
-            ContentBody::Blob { id, key }
+        if size > self.max_content_bytes {
+            tracing::info!(component = "sync", ?kind, size, "skipped content that is too large");
+            return Ok(());
+        }
+
+        // Large files are not read into memory.
+        let body = if kind == ContentKind::Files && size > MAX_INLINE_SIZE as u64 {
+            self.upload(move |writer| content.encode(writer)).await?
         } else {
-            ContentBody::Inline(encoded)
+            let encoded = tokio::task::spawn_blocking(move || {
+                let mut encoded = Vec::new();
+                content.encode(&mut encoded).map(|()| encoded)
+            })
+            .await??;
+
+            if encoded.len() > MAX_INLINE_SIZE {
+                self.upload(move |writer| Ok(writer.write_all(&encoded)?)).await?
+            } else {
+                ContentBody::Inline(encoded.into())
+            }
         };
 
         let (session, packet) = {
@@ -193,5 +220,14 @@ impl SyncEngine {
         transport::ws_io::send(&session, &packet).await?;
         tracing::debug!(component = "sync", ?kind, size, "sent content");
         Ok(())
+    }
+
+    async fn upload(
+        &self,
+        write: impl FnOnce(&mut dyn Write) -> anyhow::Result<()> + Send + 'static,
+    ) -> anyhow::Result<ContentBody> {
+        let key = rand::random();
+        let id = self.blobs.upload(&key, write).await?;
+        Ok(ContentBody::Blob { id, key })
     }
 }
