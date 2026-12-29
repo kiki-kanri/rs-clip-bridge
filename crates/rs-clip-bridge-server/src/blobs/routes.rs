@@ -80,7 +80,8 @@ async fn download(State(store): State<Arc<BlobStore>>, Path(id): Path<String>) -
 
     let content_length = [(CONTENT_LENGTH, blob.size())];
     // The stream owns the blob, so its space stays reserved until the download ends.
-    let body = ReaderStream::new(file).inspect(move |_| {
+    // The default of 4 KiB makes downloads several times slower.
+    let body = ReaderStream::with_capacity(file, 64 * 1024).inspect(move |_| {
         let _ = &blob;
     });
 

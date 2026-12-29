@@ -129,7 +129,9 @@ impl BlobClient {
         let response = self
             .client
             .post(self.url.clone())
-            .body(Body::wrap_stream(ReaderStream::new(reader).chain(write_error)))
+            .body(Body::wrap_stream(
+                ReaderStream::with_capacity(reader, CHUNK_SIZE).chain(write_error),
+            ))
             .send()
             .await?
             .error_for_status()
