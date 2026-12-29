@@ -1,0 +1,128 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - rs-clip-bridge-client-v*
+  workflow_dispatch: null
+
+permissions:
+  contents: read
+
+# No cancel-in-progress: a run canceled while publishing would leave no release.
+concurrency:
+  group: ${{ github.workflow }}
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Tag-scoped caches are never restored by later tags.
+      - name: Set up Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          build-warnings: warn
+          cache: false
+
+      - name: Set up Zig
+        uses: mlugg/setup-zig@v2
+        with:
+          use-cache: false
+          version: latest
+
+      - name: Install cargo-xwin and cargo-zigbuild
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-xwin,cargo-zigbuild
+
+      - name: Install LLVM
+        run: sudo scripts/kit/run.sh scripts/install-llvm.ts
+
+      - name: Build
+        run: ./build-client.sh
+
+      - name: Upload executables
+        uses: actions/upload-artifact@v7
+        with:
+          if-no-files-found: error
+          name: dist
+          path: ./dist/
+          retention-days: 3
+
+  # The ARM64 executables cannot run on the machine that builds them.
+  check:
+    name: Check ${{ matrix.target }}
+    needs: build
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-26.04-arm
+            target: aarch64-unknown-linux-musl
+          - os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+
+    steps:
+      - name: Download executables
+        uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: ./dist
+
+      - name: Run
+        env:
+          EXECUTABLE: ./dist/rs-clip-bridge-client-${{ matrix.target }}${{ runner.os == 'Windows' && '.exe' || '' }}
+        shell: bash
+        run: |
+          # Artifacts do not keep file permissions.
+          chmod +x "${EXECUTABLE}"
+          "${EXECUTABLE}" --version
+
+  publish:
+    name: Publish latest release
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download executables
+        uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: ./dist
+
+      # Recreating the release moves the latest tag to this commit and drops stale assets.
+      - name: Publish latest release
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view latest >/dev/null 2>&1; then
+            gh release delete latest --cleanup-tag --yes
+          fi
+
+          notes="$(cat <<NOTES
+          ## Automated Build Artifacts (Latest)
+          This release contains the latest client executables automatically built by GitHub Actions.
+
+          - **Source Tag/Branch**: \`${GITHUB_REF_NAME}\`
+          - **Build Time**: \`$(date -u +'%Y-%m-%d %H:%M:%S UTC')\`
+          - **Commit SHA**: \`${GITHUB_SHA}\`
+
+          *Note: These are rolling builds and may contain experimental features.*
+          NOTES
+          )"
+
+          gh release create latest ./dist/* \
+            --notes "${notes}" \
+            --prerelease \
+            --target "${GITHUB_SHA}" \
+            --title 'Latest Release Build'
