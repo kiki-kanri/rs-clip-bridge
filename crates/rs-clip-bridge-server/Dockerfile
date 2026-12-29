@@ -95,7 +95,7 @@ ENV RS_CLIP_BRIDGE_BLOB_DIR='/tmp' \
     RS_CLIP_BRIDGE_BLOB_MAX_BYTES=134217728 \
     RS_CLIP_BRIDGE_BLOB_MAX_TOTAL_BYTES=1073741824 \
     RS_CLIP_BRIDGE_HOST='0.0.0.0' \
-    RS_CLIP_BRIDGE_PORT=8000
+    RS_CLIP_BRIDGE_PORT=8080
 
 ## Copy the application output
 COPY --chown=10001:nogroup --from=build-stage /app/rs-clip-bridge-server ./
