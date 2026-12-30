@@ -6,7 +6,7 @@ import { Command } from '@commander-js/extra-typings';
 import { select } from '@inquirer/prompts';
 import {
     downloadGithubReleaseAsset,
-    httpGet,
+    fetchGithubRelease,
 } from '@kikiutils/scripts-kit/download';
 import {
     runInherited,
@@ -112,13 +112,8 @@ async function choose<T extends string>(message: string, choices: Record<T, stri
 }
 
 async function installClient(assetName: string) {
-    // Not with fetchLatestGithubRelease, because GitHub does not count a prerelease as the latest release.
-    const release = await httpGet<Parameters<typeof downloadGithubReleaseAsset>[0]>(
-        'https://api.github.com/repos/kiki-kanri/rs-clip-bridge/releases/tags/latest',
-        'fetch the latest release',
-        { headers: { accept: 'application/vnd.github+json' } },
-    );
-
+    // Not with fetchLatestGithubRelease: latest is the tag of a prerelease here.
+    const release = await fetchGithubRelease('kiki-kanri/rs-clip-bridge', 'latest');
     const installed = await executablePath.readFileIfExists();
     if (installed && release.assets.some(({ digest, name }) => name === assetName && digest === `sha256:${cryptoSha256(installed)}`)) {
         logger.info('程式已是最新版本。');
