@@ -37,10 +37,16 @@ jobs:
           use-cache: false
           version: latest
 
-      - name: Install cargo-xwin and cargo-zigbuild
+      - name: Install cargo-zigbuild
         uses: taiki-e/install-action@v2
         with:
-          tool: cargo-xwin,cargo-zigbuild
+          tool: cargo-zigbuild
+
+      # Compiled, because the prebuilt musl executable takes many times longer to unpack the Windows SDK.
+      # Outside the repository, whose Cargo config needs mold.
+      - name: Install cargo-xwin
+        run: cargo install --locked cargo-xwin
+        working-directory: ${{ runner.temp }}
 
       - name: Install LLVM
         run: sudo scripts/kit/run.sh scripts/install-llvm.ts
