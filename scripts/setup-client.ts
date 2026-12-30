@@ -53,8 +53,8 @@ const executablePath = isWindows
 async function askServerUrl(defaultUrl?: string) {
     return await resolveValue({
         default: defaultUrl,
-        message: 'Server URL, such as wss://clip.example.com',
-        validate: (value) => /^wss?:\/\/[^\s/?#]+\/?$/.test(value) && URL.canParse(value) ? undefined : 'A valid URL that starts with ws:// or wss://, without a path.',
+        message: '伺服器網址，例如 wss://clip.example.com',
+        validate: (value) => /^wss?:\/\/[^\s/?#]+\/?$/.test(value) && URL.canParse(value) ? undefined : '請輸入 ws:// 或 wss:// 開頭的網址，不含路徑。',
     });
 }
 
@@ -62,7 +62,7 @@ async function changeSettings() {
     const config = JSON.parse(await configPath.readFile('utf8')) as Config;
     config.pairing.server_url = await askServerUrl(config.pairing.server_url);
     const authKey = await resolveValue({
-        message: 'Auth key of the server (empty keeps the current one)',
+        message: '伺服器的驗證金鑰（留空表示不變）',
         required: false,
         secret: true,
     });
@@ -71,13 +71,13 @@ async function changeSettings() {
 
     config.max_content_bytes = Number(await resolveValue({
         default: String(Math.ceil(config.max_content_bytes / mebibyte)),
-        message: 'Largest content to send or receive, in MiB',
-        validate: (value) => /^[1-9]\d{0,4}$/.test(value) ? undefined : 'A whole number from 1 to 99999.',
+        message: '單次同步的大小上限（MiB）',
+        validate: (value) => /^[1-9]\d{0,4}$/.test(value) ? undefined : '請輸入 1 到 99999 的整數。',
     })) * mebibyte;
 
     config.sync_secrets = await confirm({
         default: config.sync_secrets,
-        message: 'Also send what a password manager marks as secret?',
+        message: '同步從密碼管理器複製的密碼？',
     });
 
     await configPath.replaceFile(JSON.stringify(config, null, 2));
@@ -93,29 +93,29 @@ async function installClient(assetName: string) {
 
     const installed = await executablePath.readFileIfExists();
     if (installed && release.assets.some(({ digest, name }) => name === assetName && digest === `sha256:${cryptoSha256(installed)}`)) {
-        logger.info('The client is up to date.');
+        logger.info('程式已是最新版本。');
         return;
     }
 
-    logger.info('Downloading the client...');
+    logger.info('正在下載程式...');
     const data = await downloadGithubReleaseAsset(release, assetName);
     await executablePath.parent.makeDirectory(0o755);
     try {
         await executablePath.replaceFile(data, 0o755);
     } catch (error) {
         // Windows does not replace the file of a running program.
-        if (isWindows && installed) throw new Error(`Failed to replace ${executablePath.value}; close the client and rerun.`, { cause: error });
+        if (isWindows && installed) throw new Error(`無法更新 ${executablePath.value}，請關閉程式後重新執行。`, { cause: error });
         throw error;
     }
 
-    logger.success(`Installed ${executablePath.value}.`);
+    logger.success(`已安裝到 ${executablePath.value}`);
 }
 
 async function offerShortcut() {
     // The desktop may be redirected, such as to OneDrive.
     const { stdout: desktopDir } = await runPowershell('[Console]::OutputEncoding = [Text.Encoding]::UTF8; [Environment]::GetFolderPath(\'Desktop\')');
     const shortcut = new Path(desktopDir, 'rs-clip-bridge.lnk');
-    if (await shortcut.exists() || !await confirm({ message: 'Create a desktop shortcut?' })) return;
+    if (await shortcut.exists() || !await confirm({ message: '建立桌面捷徑？' })) return;
 
     // Without `pause`, the window would close at once and take an error with it.
     await runPowershell(
@@ -126,7 +126,7 @@ async function offerShortcut() {
         },
     );
 
-    logger.success(`Created ${shortcut.value}.`);
+    logger.success(`已建立捷徑 ${shortcut.value}`);
 }
 
 async function pair() {
@@ -135,7 +135,7 @@ async function pair() {
             'create',
             'join',
         ],
-        message: 'Create a new group of devices, or join one with its pairing code',
+        message: '第一台裝置輸入 create，加入現有裝置輸入 join',
     });
 
     const args = method === 'create'
@@ -146,7 +146,7 @@ async function pair() {
         : ['join'];
 
     const secret = await resolveValue({
-        message: method === 'create' ? 'Auth key of the server' : 'Pairing code',
+        message: method === 'create' ? '伺服器的驗證金鑰' : '配對碼',
         secret: true,
     });
 
@@ -166,13 +166,13 @@ async function pair() {
 
     if (failed) {
         if (hasConfig) await backupPath.rename(configPath);
-        throw new Error(`Failed to set up this device: ${stderr || shortMessage}`);
+        throw new Error(`設定失敗：${stderr || shortMessage}`);
     }
 
     // One left by an interrupted run may hold the only copy of its sync key.
     if (hasConfig) await backupPath.remove();
-    logger.success('This device is set up.');
-    if (method === 'create') logger.info('To add another device, rerun this and choose show-code, then run this on that device and choose join.');
+    logger.success('裝置設定完成。');
+    if (method === 'create') logger.info('新增其他裝置：在此重新執行並選 show-code 取得配對碼，再到新裝置執行並選 join。');
 }
 
 async function runPowershell(command: string, env: Record<string, string> = {}) {
@@ -180,12 +180,12 @@ async function runPowershell(command: string, env: Record<string, string> = {}) 
 }
 
 new Command()
-    .description('Installs the latest client for the current user, or updates it, and sets it up. Rerun it to update the client, to change its settings or to show the pairing code.')
+    .description('為目前的使用者安裝並設定剪貼簿同步程式。重新執行可更新程式、修改設定或顯示配對碼。')
     .parse();
 
 const assetName = assetNames[`${process.platform}-${process.arch}`];
-if (!assetName) throw new Error(`There is no client for ${process.platform} on ${process.arch}; use Linux on x64 or ARM64, or Windows on x64.`);
-assertInteractive('run it from an interactive shell to answer its questions');
+if (!assetName) throw new Error(`不支援此系統（${process.platform} ${process.arch}），僅支援 Linux x64、Linux ARM64 和 Windows x64。`);
+assertInteractive('請在終端機中執行');
 
 await installClient(assetName);
 if (await configPath.exists()) {
@@ -197,23 +197,23 @@ if (await configPath.exists()) {
             'pair-again',
         ],
         default: 'keep',
-        message: 'This device is already set up; what to do with its settings',
+        message: '裝置已設定過，請選擇操作：keep 不變、change 修改設定、show-code 顯示配對碼、pair-again 重新配對',
     });
 
     if (action === 'change') await changeSettings();
     else if (action === 'pair-again') {
         const confirmed = await confirm({
             default: false,
-            message: 'Replace every setting, including the sync key? This device leaves its current group.',
+            message: '重新配對會清除所有設定，並與原有裝置中斷同步，確定繼續？',
         });
 
         if (confirmed) await pair();
     } else if (action === 'show-code') {
-        logger.warn('Whoever has this code can read and send clipboard contents:');
+        logger.warn('持有配對碼即可讀取和傳送剪貼簿內容，請勿外流：');
         await runInherited`${executablePath.value} pairing-code`;
     }
 } else await pair();
 
 if (isWindows) await offerShortcut();
 // Quoted, because Git Bash drops the backslashes of a Windows path.
-logger.success(`Start the client, or restart it if it is running: "${executablePath.value}"`);
+logger.success(`執行以下程式即可開始同步，若已在執行請重新啟動："${executablePath.value}"`);

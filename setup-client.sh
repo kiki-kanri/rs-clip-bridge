@@ -8,7 +8,7 @@ cd "${SCRIPT_DIR}"
 
 # Before run.sh, which would leave files owned by root in the repository.
 if [[ "${EUID}" == 0 && -n "${SUDO_USER:-}" ]]; then
-    printf 'The client is installed for the current user; rerun without sudo.\n' >&2
+    printf '請勿使用 sudo，程式僅安裝給目前的使用者。\n' >&2
     exit 1
 fi
 
