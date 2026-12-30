@@ -3,6 +3,7 @@
 import { userInfo } from 'node:os';
 
 import { Command } from '@commander-js/extra-typings';
+import { select } from '@inquirer/prompts';
 import {
     downloadGithubReleaseAsset,
     httpGet,
@@ -19,6 +20,7 @@ import {
 } from '@kikiutils/scripts-kit/prompt';
 import { Path } from '@kikiutils/shared/classes/path';
 import { cryptoSha256 } from '@kikiutils/shared/crypto-hash';
+import { objectKeys } from 'ts-extras';
 
 /** The client's config.json. */
 interface Config {
@@ -51,36 +53,62 @@ const executablePath = isWindows
     : homeDir.join('.local', 'bin', 'rs-clip-bridge-client');
 
 async function askServerUrl(defaultUrl?: string) {
-    return await resolveValue({
+    const toUrl = (value: string) => value.trim().replace(/^(?!\w+:\/\/)/, 'wss://').replace(/^https:/, 'wss:');
+    return toUrl(await resolveValue({
         default: defaultUrl,
-        message: '伺服器網址，例如 wss://clip.example.com',
-        validate: (value) => /^wss?:\/\/[^\s/?#]+\/?$/.test(value) && URL.canParse(value) ? undefined : '請輸入 ws:// 或 wss:// 開頭的網址，不含路徑。',
-    });
+        message: '伺服器網址，例如 clip.example.com（沒有 HTTPS 時請加上 ws://）',
+        validate: (value) => /^wss?:\/\/[^\s/?#]+\/?$/.test(toUrl(value)) && URL.canParse(toUrl(value)) ? undefined : '網址不正確，請輸入 clip.example.com 或 ws://192.168.1.5:8000 這樣的網址，不含路徑。',
+    }));
 }
 
 async function changeSettings() {
     const config = JSON.parse(await configPath.readFile('utf8')) as Config;
-    config.pairing.server_url = await askServerUrl(config.pairing.server_url);
-    const authKey = await resolveValue({
-        message: '伺服器的驗證金鑰（留空表示不變）',
-        required: false,
-        secret: true,
-    });
+    while (true) {
+        const maxMebibytes = Math.ceil(config.max_content_bytes / mebibyte);
+        const setting = await choose(
+            '選擇要修改的設定',
+            {
+                'save': '儲存並結束',
+                'discard': '放棄變更',
+                'server-url': `伺服器網址：${config.pairing.server_url}`,
+                'auth-key': '伺服器的驗證金鑰',
+                'max-size': `單次同步的大小上限：${maxMebibytes} MiB`,
+                'sync-secrets': `同步從密碼管理器複製的密碼：${config.sync_secrets ? '開啟' : '關閉'}`,
+            },
+        );
 
-    config.pairing.auth_key = authKey?.trim() || config.pairing.auth_key;
+        if (setting === 'discard') return;
+        if (setting === 'save') break;
+        if (setting === 'server-url') config.pairing.server_url = await askServerUrl(config.pairing.server_url);
+        else if (setting === 'auth-key') {
+            const authKey = await resolveValue({
+                message: '貼上新的驗證金鑰（不會顯示，留空表示不變）',
+                required: false,
+                secret: true,
+            });
 
-    config.max_content_bytes = Number(await resolveValue({
-        default: String(Math.ceil(config.max_content_bytes / mebibyte)),
-        message: '單次同步的大小上限（MiB）',
-        validate: (value) => /^[1-9]\d{0,4}$/.test(value) ? undefined : '請輸入 1 到 99999 的整數。',
-    })) * mebibyte;
-
-    config.sync_secrets = await confirm({
-        default: config.sync_secrets,
-        message: '同步從密碼管理器複製的密碼？',
-    });
+            config.pairing.auth_key = authKey?.trim() || config.pairing.auth_key;
+        } else if (setting === 'max-size') {
+            config.max_content_bytes = mebibyte * Number(await resolveValue({
+                default: String(maxMebibytes),
+                message: '單次同步的大小上限（MiB）',
+                validate: (value) => /^[1-9]\d{0,4}$/.test(value) ? undefined : '請輸入 1 到 99999 的整數。',
+            }));
+        } else config.sync_secrets = !config.sync_secrets;
+    }
 
     await configPath.replaceFile(JSON.stringify(config, null, 2));
+}
+
+async function choose<T extends string>(message: string, choices: Record<T, string>) {
+    return await select({
+        choices: (objectKeys(choices) as T[]).map((value) => ({
+            name: choices[value],
+            value,
+        })),
+        message,
+        theme: { style: { keysHelpTip: () => '↑↓ 移動，Enter 確認' } },
+    });
 }
 
 async function installClient(assetName: string) {
@@ -130,13 +158,13 @@ async function offerShortcut() {
 }
 
 async function pair() {
-    const method = await resolveValue({
-        choices: [
-            'create',
-            'join',
-        ],
-        message: '第一台裝置輸入 create，加入現有裝置輸入 join',
-    });
+    const method = await choose(
+        '這是第一台裝置嗎？',
+        {
+            create: '是，建立新的同步群組',
+            join: '否，用配對碼加入現有的同步群組',
+        },
+    );
 
     const args = method === 'create'
         ? [
@@ -146,7 +174,7 @@ async function pair() {
         : ['join'];
 
     const secret = await resolveValue({
-        message: method === 'create' ? '伺服器的驗證金鑰' : '配對碼',
+        message: method === 'create' ? '貼上伺服器的驗證金鑰（不會顯示）' : '貼上配對碼（不會顯示）',
         secret: true,
     });
 
@@ -172,11 +200,17 @@ async function pair() {
     // One left by an interrupted run may hold the only copy of its sync key.
     if (hasConfig) await backupPath.remove();
     logger.success('裝置設定完成。');
-    if (method === 'create') logger.info('新增其他裝置：在此重新執行並選 show-code 取得配對碼，再到新裝置執行並選 join。');
+    if (method === 'create' && await confirm({ message: '顯示配對碼，用來加入其他裝置？' })) await showPairingCode();
 }
 
 async function runPowershell(command: string, env: Record<string, string> = {}) {
     return await runParsed({ env })`powershell.exe -NoProfile -NonInteractive -Command ${command}`;
+}
+
+async function showPairingCode() {
+    logger.info('在其他裝置執行此安裝程式，選擇用配對碼加入，再貼上以下配對碼。');
+    logger.warn('持有配對碼即可讀取和傳送剪貼簿內容，請勿外流：');
+    await runInherited`${executablePath.value} pairing-code`;
 }
 
 new Command()
@@ -189,28 +223,28 @@ assertInteractive('請在終端機中執行');
 
 await installClient(assetName);
 if (await configPath.exists()) {
-    const action = await resolveValue({
-        choices: [
-            'keep',
-            'change',
-            'show-code',
-            'pair-again',
-        ],
-        default: 'keep',
-        message: '裝置已設定過，請選擇操作：keep 不變、change 修改設定、show-code 顯示配對碼、pair-again 重新配對',
-    });
+    const action = await choose(
+        '裝置已設定過，選擇操作',
+        {
+            'keep': '不變更',
+            'change': '修改設定',
+            'show-code': '顯示配對碼，用來加入其他裝置',
+            'pair-again': '重新配對',
+        },
+    );
 
     if (action === 'change') await changeSettings();
+    else if (action === 'show-code') await showPairingCode();
     else if (action === 'pair-again') {
-        const confirmed = await confirm({
-            default: false,
-            message: '重新配對會清除所有設定，並與原有裝置中斷同步，確定繼續？',
-        });
+        const answer = await choose(
+            '重新配對會清除所有設定，並與原有裝置中斷同步',
+            {
+                cancel: '取消',
+                pair: '清除並重新配對',
+            },
+        );
 
-        if (confirmed) await pair();
-    } else if (action === 'show-code') {
-        logger.warn('持有配對碼即可讀取和傳送剪貼簿內容，請勿外流：');
-        await runInherited`${executablePath.value} pairing-code`;
+        if (answer === 'pair') await pair();
     }
 } else await pair();
 
