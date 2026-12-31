@@ -5,6 +5,8 @@
 [![codecov][codecov-src]][codecov-href]
 [![License][license-src]][license-href]
 
+English | [繁體中文](./README.zh-TW.md)
+
 Relay server for [rs-clip-bridge](https://github.com/kiki-kanri/rs-clip-bridge) that forwards end-to-end encrypted clipboard data between devices. It keeps large contents, still encrypted, for about 10 minutes and never has the keys to read them.
 
 - [✨ Release Notes](./CHANGELOG.md)
@@ -46,6 +48,8 @@ location / {
 `client_max_body_size` has to allow `RS_CLIP_BRIDGE_BLOB_MAX_BYTES`; the nginx default of 1 MB blocks larger images and files. The free plan of Cloudflare's proxy allows 100 MB at most.
 
 ## Configuration
+
+Except for the auth keys, set these under `environment` of the service in `compose.yaml`; `.env` alone has no effect.
 
 | Variable | Default in the image | Description |
 | --- | --- | --- |

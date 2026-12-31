@@ -1,5 +1,7 @@
 # rs-clip-bridge
 
+English | [繁體中文](./README.zh-TW.md)
+
 Clipboard sync for text, images, files, and folders between your Linux and Windows devices, with post-quantum end-to-end encryption through a self-hosted relay server.
 
 | Crate | Description |
