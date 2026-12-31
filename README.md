@@ -1,10 +1,11 @@
 # rs-clip-bridge
 
-{{One sentence about the workspace.}}
+Clipboard sync for text, images, files, and folders between your Linux and Windows devices, with post-quantum end-to-end encryption through a self-hosted relay server.
 
 | Crate | Description |
 | --- | --- |
-| [`{{crate}}`](./crates/{{crate}}) | {{One line}} |
+| [`rs-clip-bridge-server`](./crates/rs-clip-bridge-server) | Relay server, deployed with Docker; sees only encrypted contents. Set this up first |
+| [`rs-clip-bridge-client`](./crates/rs-clip-bridge-client) | Runs on every device and syncs its clipboard |
 
 ## License
 
