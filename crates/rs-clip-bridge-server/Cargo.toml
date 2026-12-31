@@ -91,7 +91,7 @@ parking_lot = "0.13.0"
 pathkit = { version = "5.2.0", features = ["async-fs-ops"] }
 rand = "0.10.5"
 subtle = "2.6.1"
-thiserror = "2.0.27"
+thiserror = "2.0.28"
 tokio = { version = "1.55.1", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 tokio-util = { version = "0.7.20", features = ["io"] }
 tracing = "0.1.45"
