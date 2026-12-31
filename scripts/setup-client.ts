@@ -138,18 +138,18 @@ async function offerShortcut() {
     // The desktop may be redirected, such as to OneDrive.
     const { stdout: desktopDir } = await runPowershell('[Console]::OutputEncoding = [Text.Encoding]::UTF8; [Environment]::GetFolderPath(\'Desktop\')');
     const shortcut = new Path(desktopDir, 'rs-clip-bridge.lnk');
-    if (await shortcut.exists() || !await confirm({ message: '建立桌面捷徑？' })) return;
+    if (!await shortcut.exists() && !await confirm({ message: '建立桌面捷徑？' })) return;
 
     // Without `pause`, the window would close at once and take an error with it.
     await runPowershell(
-        `$shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($env:SHORTCUT); $shortcut.TargetPath = $env:ComSpec; $shortcut.Arguments = '/c ""' + $env:EXECUTABLE + '" || pause"'; $shortcut.Save()`,
+        `$shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($env:SHORTCUT); $shortcut.TargetPath = $env:ComSpec; $shortcut.Arguments = '/c ""' + $env:EXECUTABLE + '" || pause"'; $shortcut.IconLocation = $env:EXECUTABLE; $shortcut.Save()`,
         {
             EXECUTABLE: executablePath.value,
             SHORTCUT: shortcut.value,
         },
     );
 
-    logger.success(`已建立捷徑 ${shortcut.value}`);
+    logger.success(`桌面捷徑：${shortcut.value}`);
 }
 
 async function pair() {
