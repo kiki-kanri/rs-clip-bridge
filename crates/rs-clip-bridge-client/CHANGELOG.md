@@ -1,5 +1,55 @@
 # Changelog
 
+## 0.3.0 - 2026-12-31T10:37:23Z
+
+[compare changes](https://github.com/kiki-kanri/rs-clip-bridge/compare/rs-clip-bridge-client-v0.2.8...rs-clip-bridge-client-v0.3.0)
+
+### 🏡 Chore
+
+- upgrade deps ([b5e119a](https://github.com/kiki-kanri/rs-clip-bridge/commit/b5e119a77226665494f7c3bdd7bd608ab85ab1d7))
+- upgrade deps ([0b2e9e6](https://github.com/kiki-kanri/rs-clip-bridge/commit/0b2e9e60bb921fc530fe796b53ca090d9ad04e08))
+- upgrade deps ([a49bd7c](https://github.com/kiki-kanri/rs-clip-bridge/commit/a49bd7c47107ac25ef9f0016db220a90312c98ba))
+- link the license in both crates ([0d8002f](https://github.com/kiki-kanri/rs-clip-bridge/commit/0d8002fbde9afd38e311e15e7a109c14f907edb4))
+- add placeholder crate entry points ([189d299](https://github.com/kiki-kanri/rs-clip-bridge/commit/189d299197f3d041e6031b857c58ba235ec8427e))
+- add client and server crate manifests ([5ac3a93](https://github.com/kiki-kanri/rs-clip-bridge/commit/5ac3a9301f3717544b9ebadaba235ab337696f5b))
+- restore crate changelogs ([e8c25e6](https://github.com/kiki-kanri/rs-clip-bridge/commit/e8c25e6d405f0cfb1975fa908152c3be6315dfff))
+- remove all files ([777c617](https://github.com/kiki-kanri/rs-clip-bridge/commit/777c617096b742491bbfc2a27d9e16238f3f31df))
+- upgrade deps ([2e629b3](https://github.com/kiki-kanri/rs-clip-bridge/commit/2e629b3149b050ccd4adc12e8f2861d935bb2509))
+
+### 💅 Refactors
+
+- tidy up comments and code order ([00121ae](https://github.com/kiki-kanri/rs-clip-bridge/commit/00121ae1ba9c2015134a5b8b916fb1c3554b7d79))
+- inline constants that are used once ([c145337](https://github.com/kiki-kanri/rs-clip-bridge/commit/c145337fdb9511c4e9f0acd847d7293806ba05f7))
+- send images as QOI and derive keys with BLAKE3 ([325fa8f](https://github.com/kiki-kanri/rs-clip-bridge/commit/325fa8f093e04cb7c8b57cc14a93811a075343bc))
+- standardize module-qualified imports ([7954b6b](https://github.com/kiki-kanri/rs-clip-bridge/commit/7954b6bcf87074ebf3073f4ab7f9acde724ffecd))
+
+### 📖 Documentation
+
+- *(client)* drop macOS from the package description ([1b4edb6](https://github.com/kiki-kanri/rs-clip-bridge/commit/1b4edb63e1915e15170bd059ff51f03df1744658))
+- write the READMEs ([61d6de5](https://github.com/kiki-kanri/rs-clip-bridge/commit/61d6de5906cbf93351c9c3d3af532318afecbffa))
+
+### 🔥 Performance
+
+- limit the runtime to two worker threads to save memory ([6f61247](https://github.com/kiki-kanri/rs-clip-bridge/commit/6f6124718722465e52126fd1d368b5b9e3ef00a4))
+- transfer blobs in 64 KiB reads instead of 4 KiB ([49da5f6](https://github.com/kiki-kanri/rs-clip-bridge/commit/49da5f6a85056ba459c089994e2e6e64beac23be))
+
+### 🚀 Enhancements
+
+- *(client)* add an icon to the Windows executable ([e1b15b1](https://github.com/kiki-kanri/rs-clip-bridge/commit/e1b15b10920677431f9137e69315326db6d3f8e6))
+- sync copied files and folders ([fcd84cc](https://github.com/kiki-kanri/rs-clip-bridge/commit/fcd84cc1289d8dc86ed8522f603838aa9cd1cee4))
+- sync the clipboard in the client ([72e6d67](https://github.com/kiki-kanri/rs-clip-bridge/commit/72e6d676460209793db20f43e490a25bf1d64a5f))
+- add client encryption and connection ([e365adb](https://github.com/kiki-kanri/rs-clip-bridge/commit/e365adbd9ab385b991a9f5ef48f9dd131f3c7feb))
+
+### 🩹 Fixes
+
+- *(client)* say how to set the display when none is found on Linux ([3d200cf](https://github.com/kiki-kanri/rs-clip-bridge/commit/3d200cf6541da8957a2d87fb413607a5027295fb))
+- *(client)* refuse to run twice for the same user ([17e7e8a](https://github.com/kiki-kanri/rs-clip-bridge/commit/17e7e8a5c6714072b58e36f08774ee984a6ee9c0))
+- *(client)* check the settings each time they are loaded ([bd9f94b](https://github.com/kiki-kanri/rs-clip-bridge/commit/bd9f94be99e8e5bc585c5a151474051a133b5c62))
+- *(client)* wait before reading the Windows clipboard so that copying programs do not fail ([dbbb65d](https://github.com/kiki-kanri/rs-clip-bridge/commit/dbbb65dd146c1b4ed0ce4503d9dab0f3a0b441b0))
+- *(client)* skip sending while offline and log the sync state ([9fc9549](https://github.com/kiki-kanri/rs-clip-bridge/commit/9fc9549dea8541c3851313fe27406aa92ae0dbbe))
+- *(client)* make clipboard access more reliable ([808625a](https://github.com/kiki-kanri/rs-clip-bridge/commit/808625a0af5b29fca6b5b9f3365fe1c236d47da8))
+- adapt config loading to confique 0.5 API ([3670b0b](https://github.com/kiki-kanri/rs-clip-bridge/commit/3670b0b4ad49922180d66c20ec4de35b723ee27e))
+
 ## 0.2.8 - 2026-11-07T03:50:14Z
 
 [compare changes](https://github.com/kiki-kanri/rs-clip-bridge/compare/rs-clip-bridge-client-v0.2.7...rs-clip-bridge-client-v0.2.8)

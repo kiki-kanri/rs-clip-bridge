@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.3.0 - 2026-12-31T10:37:23Z
+
+[compare changes](https://github.com/kiki-kanri/rs-clip-bridge/compare/rs-clip-bridge-server-v0.2.8...rs-clip-bridge-server-v0.3.0)
+
+### 🏡 Chore
+
+- upgrade deps ([601b27e](https://github.com/kiki-kanri/rs-clip-bridge/commit/601b27ee80635de2934a75bad69057c6c6aceb1f))
+- link the license in both crates ([0d8002f](https://github.com/kiki-kanri/rs-clip-bridge/commit/0d8002fbde9afd38e311e15e7a109c14f907edb4))
+- add placeholder crate entry points ([189d299](https://github.com/kiki-kanri/rs-clip-bridge/commit/189d299197f3d041e6031b857c58ba235ec8427e))
+- add client and server crate manifests ([5ac3a93](https://github.com/kiki-kanri/rs-clip-bridge/commit/5ac3a9301f3717544b9ebadaba235ab337696f5b))
+- restore crate changelogs ([e8c25e6](https://github.com/kiki-kanri/rs-clip-bridge/commit/e8c25e6d405f0cfb1975fa908152c3be6315dfff))
+- remove all files ([777c617](https://github.com/kiki-kanri/rs-clip-bridge/commit/777c617096b742491bbfc2a27d9e16238f3f31df))
+- upgrade deps ([2e629b3](https://github.com/kiki-kanri/rs-clip-bridge/commit/2e629b3149b050ccd4adc12e8f2861d935bb2509))
+
+### 💅 Refactors
+
+- tidy up comments and code order ([00121ae](https://github.com/kiki-kanri/rs-clip-bridge/commit/00121ae1ba9c2015134a5b8b916fb1c3554b7d79))
+- inline constants that are used once ([c145337](https://github.com/kiki-kanri/rs-clip-bridge/commit/c145337fdb9511c4e9f0acd847d7293806ba05f7))
+- convert upload errors through IntoResponse ([75592c4](https://github.com/kiki-kanri/rs-clip-bridge/commit/75592c4f4d1bde2e1383666b327757ca654d5876))
+- standardize module-qualified imports ([7954b6b](https://github.com/kiki-kanri/rs-clip-bridge/commit/7954b6bcf87074ebf3073f4ab7f9acde724ffecd))
+
+### 📖 Documentation
+
+- write the READMEs ([61d6de5](https://github.com/kiki-kanri/rs-clip-bridge/commit/61d6de5906cbf93351c9c3d3af532318afecbffa))
+
+### 📦 Build
+
+- *(server)* listen on port 8080 by default in the Docker image ([a290bd7](https://github.com/kiki-kanri/rs-clip-bridge/commit/a290bd78dd68dd84a9a48b4bcc9a41a756ea8faa))
+- *(server)* add the Docker image ([7ca1238](https://github.com/kiki-kanri/rs-clip-bridge/commit/7ca12386aa470bed2080ce37bc409a5769d8b477))
+
+### 🔥 Performance
+
+- limit the runtime to two worker threads to save memory ([6f61247](https://github.com/kiki-kanri/rs-clip-bridge/commit/6f6124718722465e52126fd1d368b5b9e3ef00a4))
+- transfer blobs in 64 KiB reads instead of 4 KiB ([49da5f6](https://github.com/kiki-kanri/rs-clip-bridge/commit/49da5f6a85056ba459c089994e2e6e64beac23be))
+
+### 🚀 Enhancements
+
+- add relay server ([a663b14](https://github.com/kiki-kanri/rs-clip-bridge/commit/a663b14f0273d55b05905644e98caf81c64ad639))
+
+### 🩹 Fixes
+
+- *(server)* end slow transfers before the shutdown times out ([27b9a2c](https://github.com/kiki-kanri/rs-clip-bridge/commit/27b9a2ce1e34be44032f278d92c66f93d721278d))
+- adapt config loading to confique 0.5 API ([3670b0b](https://github.com/kiki-kanri/rs-clip-bridge/commit/3670b0b4ad49922180d66c20ec4de35b723ee27e))
+
 ## 0.2.8 - 2026-11-07T03:50:14Z
 
 [compare changes](https://github.com/kiki-kanri/rs-clip-bridge/compare/rs-clip-bridge-server-v0.2.7...rs-clip-bridge-server-v0.2.8)
