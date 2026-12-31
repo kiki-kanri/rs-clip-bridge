@@ -3995,9 +3995,9 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "wsio-client"
-version = "1.3.1"
+version = "1.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4a210f9f3b78e879d648cf71d03190660bcedefffef7f32891a40ae0b3fcc962"
+checksum = "78c59930689c044cba21a5408478b304191bb2386fc9f8a32bdfe7e096ea03e5"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -4019,9 +4019,9 @@ dependencies = [
 
 [[package]]
 name = "wsio-core"
-version = "2.0.6"
+version = "2.0.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8199855772e39ce20a247ebde62b42c81551a85d5a8ecdce1703cf77f56bc010"
+checksum = "6ef2ecf6cd2f77562b27986a94038109053c4b8fb162ff9120079fcb2e81a5c4"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4046,9 +4046,9 @@ dependencies = [
 
 [[package]]
 name = "wsio-server"
-version = "1.1.2"
+version = "1.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7272d423e3a6e3cb286fd508484371994623dba271b671144cda0df6f06c4274"
+checksum = "8d6a3b9c11b6db554443a9c4ba085e1e21d183f1f8aa329dc201e68d5ada7699"
 dependencies = [
  "anyhow",
  "bytes",
