@@ -4,7 +4,7 @@ version = "0.2.8"
 edition.workspace = true
 rust-version.workspace = true
 
-description = "End-to-end encrypted clipboard sync client for Linux, macOS, and Windows, supporting text, images, files, and folders."
+description = "End-to-end encrypted clipboard sync client for Linux and Windows, supporting text, images, files, and folders."
 # homepage.workspace = true
 license.workspace = true
 readme = "./README.md"
