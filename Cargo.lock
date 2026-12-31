@@ -2496,7 +2496,7 @@ dependencies = [
 
 [[package]]
 name = "rs-clip-bridge-client"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "aead-stream",
  "anyhow",
@@ -2542,7 +2542,7 @@ dependencies = [
 
 [[package]]
 name = "rs-clip-bridge-server"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "axum",

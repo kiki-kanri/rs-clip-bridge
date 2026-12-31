@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.1 - 2026-12-31T14:09:50Z
+
+[compare changes](https://github.com/kiki-kanri/rs-clip-bridge/compare/rs-clip-bridge-client-v0.3.0...rs-clip-bridge-client-v0.3.1)
+
+### 🏡 Chore
+
+- upgrade deps ([8092026](https://github.com/kiki-kanri/rs-clip-bridge/commit/8092026fa9b01f113f61b33fd1cba589feaa8f9d))
+
+### 📖 Documentation
+
+- add Traditional Chinese READMEs ([e2a9af7](https://github.com/kiki-kanri/rs-clip-bridge/commit/e2a9af73f9d08c420f658afe5dd34b9cdd860bd7))
+
 ## 0.3.0 - 2026-12-31T10:37:23Z
 
 [compare changes](https://github.com/kiki-kanri/rs-clip-bridge/compare/rs-clip-bridge-client-v0.2.8...rs-clip-bridge-client-v0.3.0)
