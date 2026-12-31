@@ -105,7 +105,8 @@ jobs:
           name: dist
           path: ./dist
 
-      # Recreating the release moves the latest tag to this commit and drops stale assets.
+      # Recreating the release moves the latest tag to the head of main and drops stale assets.
+      # Not to this commit: once a push to main changes a workflow file, GITHUB_TOKEN may not tag older commits.
       - name: Publish latest release
         env:
           GH_REPO: ${{ github.repository }}
@@ -130,5 +131,4 @@ jobs:
           gh release create latest ./dist/* \
             --notes "${notes}" \
             --prerelease \
-            --target "${GITHUB_SHA}" \
             --title 'Latest Release Build'
