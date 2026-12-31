@@ -57,7 +57,7 @@ pub(crate) fn init_and_get_tower_layer() -> WsIoServerLayer {
 async fn join_room(connection: Arc<WsIoServerConnection>, init_data: Option<(String, String)>) -> anyhow::Result<()> {
     let (auth_key, room_id) = init_data.context("missing init data")?;
     if !auth::is_authorized(auth_key.as_bytes()) {
-        // wsio-server does not log handler errors.
+        // wsio-server logs handler errors only at debug level.
         tracing::warn!(
             component = "ws.io",
             connection_id = connection.id(),
